@@ -1,0 +1,25 @@
+baseline,window,group,n,mae,median_abs_error,median_abs_pct_error,within_10_pct,within_20_pct,median_signed_pct_error,mape
+b0,validation,England and Wales,398888,159403.49,95000.0,33.79,16.11,31.07,-2.13,44.87
+b0,validation,South Yorkshire,8627,106946.14,96000.0,46.37,12.24,24.19,43.78,62.77
+b0,validation,"England and Wales, detached",104822,195250.65,119645.5,29.89,18.25,35.29,0.28,37.26
+b0,validation,"England and Wales, semi-detached",119344,124757.93,79000.0,29.76,18.56,35.35,-3.27,37.69
+b0,validation,"England and Wales, terraced",107290,149645.96,87500.0,37.5,14.4,27.26,-4.17,50.78
+b0,validation,"England and Wales, flat",67432,180521.85,108000.0,44.19,11.19,22.97,-4.0,60.01
+b1,validation,England and Wales,398888,95685.02,50000.0,17.71,30.45,55.22,-1.54,25.13
+b1,validation,South Yorkshire,8627,60262.11,36750.0,19.23,28.14,51.95,-4.17,25.5
+b1,validation,"England and Wales, detached",104822,140220.32,80000.0,20.0,26.89,50.4,-0.43,26.2
+b1,validation,"England and Wales, semi-detached",119344,69300.98,41250.0,15.38,34.38,61.52,-2.04,21.36
+b1,validation,"England and Wales, terraced",107290,72927.53,38000.0,16.59,32.71,57.93,-2.42,23.57
+b1,validation,"England and Wales, flat",67432,109360.26,52500.0,21.64,25.45,47.27,0.0,32.61
+b0,test,England and Wales,423552,163250.39,94000.0,33.5,16.2,31.26,-2.42,44.37
+b0,test,South Yorkshire,9420,104812.58,94000.0,45.36,12.69,23.99,41.49,60.22
+b0,test,"England and Wales, detached",112980,207601.1,122854.5,30.36,17.87,34.72,-1.85,37.32
+b0,test,"England and Wales, semi-detached",128934,129909.74,79000.0,29.76,18.47,35.25,-3.27,37.55
+b0,test,"England and Wales, terraced",115558,152189.36,85000.0,36.5,14.74,27.75,-4.17,49.31
+b0,test,"England and Wales, flat",66080,171818.63,103500.0,44.51,11.51,23.69,2.13,61.1
+b1,test,England and Wales,423552,99424.86,50000.0,18.05,30.01,54.46,-2.38,25.25
+b1,test,South Yorkshire,9420,60952.37,38000.0,19.77,27.52,50.7,-5.11,25.62
+b1,test,"England and Wales, detached",112980,150623.41,85000.0,20.64,25.92,48.83,-2.04,26.69
+b1,test,"England and Wales, semi-detached",128934,73302.84,42500.0,15.77,33.87,60.45,-3.12,21.57
+b1,test,"England and Wales, terraced",115558,75297.19,38000.0,16.67,32.47,57.67,-3.37,23.32
+b1,test,"England and Wales, flat",66080,105050.59,51000.0,21.88,25.17,46.77,1.35,33.29
