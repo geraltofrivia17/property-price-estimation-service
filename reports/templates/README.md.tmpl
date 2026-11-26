@@ -1,0 +1,63 @@
+# Property Price Estimation Service with MLOps
+
+Price estimates for houses and flats in England and Wales from HM Land Registry Price Paid Data: a LightGBM model on postcode-area price levels, tested on later sales than it learned from, tracked in MLflow and served through a FastAPI service that gives an estimate, an 80% range, or a reasoned refusal.
+
+**Status:** model, evaluation and local service complete; container and cloud deployment in progress.
+
+## Results
+
+Fitted on sales from $fit_start to $fit_end ($fit_sales sales) and scored once on the held-out test period, $test_start to $test_end ($test_sales sales).
+
+| Test period | Median absolute % error | Within 10% | Within 20% | Mean absolute error |
+|---|---:|---:|---:|---:|
+| Area-median baseline (postcode area and type) | $b1_mdape | $b1_w10 | $b1_w20 | $b1_mae |
+| LightGBM | **$lgb_mdape** | **$lgb_w10** | **$lgb_w20** | **$lgb_mae** |
+| LightGBM, South Yorkshire | $sy_mdape | $sy_w10 | $sy_w20 | $sy_mae |
+
+- **Price range:** $coverage of test sales fell inside the 80% range (validation $coverage_val). The range is wide (median width $width of the price) because the data holds no floor area, rooms or condition.
+- **Refusals:** the service declines postcode areas with fewer than $min_area sales of the property type; that affected $abstain of test sales.
+- **Bias:** median signed error $bias: prices in the test period were slightly higher than the fitting period suggests.
+- Model choice used the validation period only (Jan to Jun 2025): LightGBM $val_lgb, ridge regression $val_ridge, area-median baseline $val_b1. Results by property type are in [outputs/model_results.csv](outputs/model_results.csv).
+
+## How it works
+
+```
+gov.uk yearly CSVs -> download (SHA-256 manifest) -> DuckDB staging (exclusion log, data checks)
+  -> area price levels (out-of-fold for fitting rows) -> baselines, ridge, LightGBM, quantile models
+  -> MLflow (parameters, metrics, model bundle) -> FastAPI service (/estimate, /model-info, web page)
+```
+
+- **No leakage:** time windows were fixed before modelling. Area price levels for fitting rows are computed out of fold, so a sale never sees its own price; scored rows and service requests use the same `encode` function on fitting-window tables.
+- **Location levels:** mean log price by property type, district, outward postcode and postcode sector, each shrunk towards the wider area when sales are few.
+- **Ranges:** separate LightGBM quantile models for the 10th and 90th percentiles; coverage is measured, not assumed.
+
+## Data
+
+$rows_read rows in the yearly files for 2023 to 2026 (2026 to September); $eligible standard sales kept. Excluded: $excl_b category B sales, $excl_pc without a postcode, $excl_price below £10,000. All $checks data checks pass ([outputs/data_checks.csv](outputs/data_checks.csv)). The snapshot's hashes are in [outputs/data_manifest.csv](outputs/data_manifest.csv). Street addresses are dropped at staging. The 2026 sales are held back for a final check and monitoring.
+
+## Run it
+
+Windows PowerShell, Python 3.13:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m property_price all       # download, build, baselines, train, report
+python -m property_price serve     # http://127.0.0.1:8000
+pytest
+```
+
+```http
+POST /estimate  {"postcode": "S10 2TN", "property_type": "T", "tenure": "freehold", "new_build": false}
+```
+
+## Limitations
+
+- Estimates use location, type, tenure, new build and month only; two neighbouring houses of different size get the same estimate.
+- Evaluation uses today's published data, which includes later corrections; recent months are incomplete because sales are still being registered.
+- Not a valuation and not suitable for lending or legal decisions.
+
+## Licence and attribution
+
+Code: MIT licence. Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0.

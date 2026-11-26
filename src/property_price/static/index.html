@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Price Estimation Service</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2.5rem auto; padding: 0 1rem; color: #1d1d1f; }
+  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
+  p.sub { color: #555; margin-top: 0; }
+  label { display: block; margin: .9rem 0 .3rem; font-weight: 600; }
+  input, select { width: 100%; padding: .55rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; box-sizing: border-box; }
+  .row { display: flex; gap: 1rem; } .row > div { flex: 1; }
+  button { margin-top: 1.2rem; padding: .65rem 1.2rem; font-size: 1rem; border: 0; border-radius: 6px; background: #1f5fbf; color: #fff; cursor: pointer; }
+  #out { margin-top: 1.5rem; padding: 1rem; border-radius: 8px; background: #f3f5f8; display: none; }
+  .big { font-size: 1.8rem; font-weight: 700; }
+  small { color: #555; display: block; margin-top: .6rem; }
+</style>
+</head>
+<body>
+<h1>Property Price Estimation Service</h1>
+<p class="sub">England and Wales, from HM Land Registry sales.</p>
+<form id="f">
+  <label for="postcode">Postcode</label>
+  <input id="postcode" value="S10 2TN" required>
+  <div class="row">
+    <div><label for="type">Property type</label>
+      <select id="type"><option value="D">Detached</option><option value="S">Semi-detached</option>
+      <option value="T" selected>Terraced</option><option value="F">Flat</option></select></div>
+    <div><label for="tenure">Tenure</label>
+      <select id="tenure"><option value="freehold">Freehold</option><option value="leasehold">Leasehold</option></select></div>
+  </div>
+  <label><input type="checkbox" id="newbuild" style="width:auto"> New build</label>
+  <button type="submit">Estimate</button>
+</form>
+<div id="out"></div>
+<script>
+const fmt = v => "£" + v.toLocaleString("en-GB");
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const out = document.getElementById("out");
+  const body = { postcode: document.getElementById("postcode").value,
+    property_type: document.getElementById("type").value,
+    tenure: document.getElementById("tenure").value,
+    new_build: document.getElementById("newbuild").checked };
+  const r = await fetch("estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  out.style.display = "block";
+  if (!r.ok) { out.textContent = "Please check the postcode."; return; }
+  if (d.status === "declined") { out.innerHTML = "<b>No estimate.</b> " + d.reason; return; }
+  out.innerHTML = '<div class="big">' + fmt(d.estimate) + '</div>' +
+    '<div>80% range ' + fmt(d.range_low) + ' to ' + fmt(d.range_high) + '</div>' +
+    '<small>' + d.note + ' Based on ' + d.area_sales + ' sales in this postcode area.</small>';
+});
+</script>
+</body>
+</html>

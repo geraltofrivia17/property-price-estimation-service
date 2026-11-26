@@ -1,0 +1,7 @@
+.venv
+data
+mlartifacts
+mlflow.db
+outputs
+tests
+.git

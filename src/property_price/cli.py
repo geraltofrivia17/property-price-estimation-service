@@ -1,4 +1,4 @@
-"""Command line: python -m property_price <download | build | baselines | all>."""
+"""Command line: python -m property_price <command>; see --help for the list."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from property_price.config import load_settings
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m property_price")
-    parser.add_argument("command", choices=["download", "build", "baselines", "all"])
+    parser.add_argument(
+        "command", choices=["download", "build", "baselines", "train", "report", "serve", "all"]
+    )
     parser.add_argument("--force", action="store_true", help="download again even if present")
     parser.add_argument("--no-mlflow", action="store_true", help="skip MLflow logging")
     args = parser.parse_args(argv)
@@ -37,3 +39,32 @@ def main(argv: list[str] | None = None) -> None:
             "mae",
         ]
         print(results[cols].round(1).to_string(index=False))
+    if args.command in ("train", "all"):
+        from property_price import models
+
+        results = models.run(settings, log_to_mlflow=not args.no_mlflow)
+        res = results["model_results"]
+        show = res[res["group"].isin(["England and Wales", "South Yorkshire"])]
+        cols = [
+            "model",
+            "window",
+            "group",
+            "n",
+            "median_abs_pct_error",
+            "within_10_pct",
+            "within_20_pct",
+            "mae",
+            "median_signed_pct_error",
+        ]
+        print(show[cols].round(1).to_string(index=False))
+        print(results["range_coverage"].round(1).to_string(index=False))
+        print(results["abstention"].round(1).to_string(index=False))
+    if args.command in ("report", "all"):
+        from property_price import report
+
+        report.render(settings)
+        print("README.md written from outputs/")
+    if args.command == "serve":
+        import uvicorn
+
+        uvicorn.run("property_price.service:app", host="127.0.0.1", port=8000)

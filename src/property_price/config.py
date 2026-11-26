@@ -1,4 +1,7 @@
-"""Settings from config/settings.toml, with paths resolved against the repository root."""
+"""Settings from config/settings.toml, with paths resolved against the repository root.
+
+PROPERTY_PRICE_ROOT overrides the root (used inside the container).
+"""
 
 from __future__ import annotations
 
