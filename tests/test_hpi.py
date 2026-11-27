@@ -60,3 +60,31 @@ def test_short_gaps_new_build_firsts_and_extremes_are_dropped():
         }
     )
     assert hpi.repeat_pairs(sales).empty
+
+
+def test_official_comparison_matches_identical_series(tmp_path):
+    from property_price import ukhpi
+
+    months = np.arange(0, 48)
+    level = 0.004 * months + 0.02 * np.sin(months / 5)
+    rows = []
+    for code in ("E12000003", "W92000004", "S92000003"):
+        for m, v in zip(months, level, strict=True):
+            d = date(1995 + m // 12, m % 12 + 1, 1)
+            rows.append(
+                {
+                    "Date": d.strftime("%d/%m/%Y"),
+                    "RegionName": "x",
+                    "AreaCode": code,
+                    "Index": 100 * np.exp(v),
+                }
+            )
+    path = tmp_path / "full.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    official = ukhpi.load_official(path)
+    assert set(official["region_key"]) == {"E12000003", "Wales"}  # Scotland dropped
+    ours = official.rename(columns={"official": "log_index"})
+    summary, _ = ukhpi.compare(ours, official)
+    assert (summary["corr_12m_change"] > 0.9999).all()
+    assert (summary["mean_abs_diff_12m_change_pts"] < 1e-9).all()
+    assert summary.loc[0, "first_month"] == "1995-01" and summary.loc[0, "months"] == 48

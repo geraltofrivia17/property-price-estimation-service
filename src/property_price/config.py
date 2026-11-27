@@ -44,6 +44,8 @@ class Settings:
     experiment: str
     backtest: BacktestSettings
     model_params: dict
+    model_source: str
+    ukhpi_url: str
 
     @property
     def outputs(self) -> Path:
@@ -75,8 +77,24 @@ def load_settings(root: Path | None = None) -> Settings:
         tracking_uri=uri,
         experiment=cfg["tracking"]["experiment"],
         backtest=_backtest(cfg["backtest"]),
-        model_params=dict(cfg["model"]),
+        **_model_params(root, cfg["model"]),
+        ukhpi_url=cfg["ukhpi"]["url"],
     )
+
+
+TUNED_FILE = "model_tuned.toml"
+
+
+def _model_params(root: Path, defaults: dict) -> dict:
+    """LightGBM settings: config/model_tuned.toml (written by the tuning step) overrides the
+    defaults in settings.toml when it exists."""
+    params, source = dict(defaults), "default"
+    tuned = root / "config" / TUNED_FILE
+    if tuned.exists():
+        with open(tuned, "rb") as f:
+            params.update(tomllib.load(f)["model"])
+        source = "tuned"
+    return {"model_params": params, "model_source": source}
 
 
 def _backtest(b: dict) -> BacktestSettings:

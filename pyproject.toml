@@ -19,6 +19,7 @@ dependencies = [
   "pyarrow==26.0.1",
   "fastapi==0.165.0",
   "uvicorn==0.54.0",
+  "optuna==5.1.0",
 ]
 
 [project.optional-dependencies]

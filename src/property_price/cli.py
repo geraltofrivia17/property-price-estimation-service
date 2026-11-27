@@ -21,6 +21,8 @@ def build_parser() -> argparse.ArgumentParser:
             "geo",
             "base",
             "backtest",
+            "tune",
+            "hpi-check",
             "train",
             "report",
             "serve",
@@ -36,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="backtest stage (the final origin can be scored once only)",
     )
     parser.add_argument("--base", default=None, help="model base parquet (default: warehouse)")
+    parser.add_argument("--trials", type=int, default=40, help="tuning trials")
+    parser.add_argument("--timeout-minutes", type=int, default=150, help="tuning time limit")
     return parser
 
 
@@ -106,6 +110,25 @@ def main(argv: list[str] | None = None) -> None:
             "median_signed_pct_error",
         ]
         print(show[cols].round(1).to_string(index=False))
+    if args.command == "tune":
+        from pathlib import Path
+
+        from property_price import tune
+
+        tune.run(
+            settings,
+            args.trials,
+            args.timeout_minutes,
+            Path(args.base) if args.base else None,
+            log_to_mlflow=not args.no_mlflow,
+        )
+    if args.command == "hpi-check":
+        from pathlib import Path
+
+        from property_price import ukhpi
+
+        base = Path(args.base) if args.base else None
+        print(ukhpi.run(settings, base).round(2).to_string(index=False))
     if args.command in ("train", "all"):
         from property_price import models
 

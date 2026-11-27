@@ -8,6 +8,10 @@ files = ["pp-complete.csv"]
 raw_dir = "data/raw"
 warehouse = "data/warehouse/ppd.duckdb"
 
+[ukhpi]
+# Official UK House Price Index (September 2026 release), used only to check our own index.
+url = "https://publicdata.landregistry.gov.uk/market-trend-data/house-price-index-data/UK-HPI-full-file-2026-09.csv"
+
 [eligibility]
 # Standard sales of houses and flats with a postcode and a plausible open-market price.
 ppd_category = "A"

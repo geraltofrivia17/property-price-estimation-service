@@ -160,3 +160,56 @@ def test_backtest_runs_end_to_end_and_final_is_scored_once(project):
     backtest.run(settings, "final", base, log_to_mlflow=False, n_jobs=1)
     with pytest.raises(RuntimeError, match="scored once"):
         backtest.run(settings, "final", base, log_to_mlflow=False, n_jobs=1)
+
+
+def test_tuning_writes_settings_that_the_backtest_then_uses(project):
+    from property_price import tune
+
+    settings, base = project
+    assert settings.model_source == "default"
+    summary = tune.run(
+        settings, trials=2, timeout_minutes=5, base_path=base, n_jobs=1, log_to_mlflow=True
+    )
+    assert summary["origin"] == "2015-01-01"  # a tuning origin, never a headline one
+    reloaded = load_settings(settings.root)
+    assert reloaded.model_source == "tuned"
+    assert reloaded.model_params["n_estimators"] == summary["n_estimators"]
+    assert reloaded.model_params["num_leaves"] == summary["num_leaves"]
+    trials = pd.read_csv(settings.outputs / "tuning_trials.csv")
+    assert len(trials) == 2
+    with pytest.raises(ValueError, match="tuning origin"):
+        tune.run(settings, 1, 1, base, origin=date(2016, 1, 1), log_to_mlflow=False)
+
+
+def test_conformal_quantile_and_range_measures():
+    from property_price import ranges
+
+    scores = np.arange(1, 10, dtype=float)  # n = 9: ceil(10 * 0.8) / 9 -> 8th smallest
+    assert ranges.conformal_quantile(scores, 0.8) == 8.0
+    m = ranges.range_measures(
+        [100, 200, 300, 400], [90, 210, 250, 100], [110, 260, 350, 300], [100, 230, 300, 200]
+    )
+    assert m["coverage_pct"] == 50.0
+    assert m["below_pct"] == 25.0 and m["above_pct"] == 25.0
+
+
+def test_backtest_writes_calibrated_ranges(project):
+    settings, base = project
+    assert settings.tracking_uri.startswith("sqlite:///") and str(settings.root.name) in (
+        settings.tracking_uri
+    )  # logs go to the temporary project, not the repository
+    backtest.run(settings, "tuning", base, log_to_mlflow=True, n_jobs=1)
+    assert (settings.root / "mlflow.db").exists()
+    table = pd.read_csv(settings.outputs / "backtest_tuning_ranges.csv")
+    pooled = table[(table["origin"] == "all") & (table["group"] == "England and Wales")]
+    assert set(pooled["range"]) == {"quantile", "conformal"}
+    conformal = pooled.set_index("range").loc["conformal", "coverage_pct"]
+    assert 60 <= conformal <= 97  # near 80% on simulated data; small sample
+
+
+def test_metric_keys_are_safe_for_mlflow():
+    from property_price.tracking import _key
+
+    assert _key("type: flat") == "type_flat"
+    assert _key("region: E12000003") == "region_e12000003"
+    assert _key("England and Wales, semi-detached") == "england_and_wales_semi_detached"

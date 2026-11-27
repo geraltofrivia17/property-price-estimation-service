@@ -13,6 +13,8 @@ Stages:
 Outputs:
 - outputs/backtest_<stage>_results.csv: error measures by origin, model and group;
 - outputs/backtest_<stage>_pooled.csv: error measures over all scored sales of the stage;
+- outputs/backtest_<stage>_ranges.csv: 80% range coverage and width by origin and group, before
+  and after conformal calibration (pooled rows have origin "all");
 - outputs/backtest_<stage>_importance.csv: LightGBM gain importance by origin;
 - data/warehouse/backtest_<stage>_predictions.parquet: per-sale predictions (not published).
 """
@@ -27,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from property_price import dataset, estimators, hpi
+from property_price import dataset, estimators, hpi, ranges
 from property_price.config import Settings
 from property_price.metrics import price_errors
 
@@ -82,6 +84,19 @@ def score_frame(score: pd.DataFrame, prices: dict[str, np.ndarray]) -> list[dict
     return rows
 
 
+def range_frame(score: pd.DataFrame, point: np.ndarray, r: dict[str, np.ndarray]) -> list[dict]:
+    rows = []
+    actual = score["price"].to_numpy(dtype=float)
+    kinds = {"quantile": ("raw_low", "raw_high"), "conformal": ("low", "high")}
+    for group, mask in groups(score).items():
+        if mask.sum() == 0:
+            continue
+        for kind, (lo, hi) in kinds.items():
+            m = ranges.range_measures(actual[mask], r[lo][mask], r[hi][mask], point[mask])
+            rows.append({"range": kind, "group": group, **m})
+    return rows
+
+
 def _final_marker(settings: Settings) -> Path:
     return settings.outputs / "backtest_final_scored.json"
 
@@ -108,7 +123,7 @@ def run(
         flush=True,
     )
 
-    results, pooled_parts, importance = [], [], []
+    results, pooled_parts, importance, range_rows = [], [], [], []
     for origin in origins(settings, stage):
         t0 = time.time()
         frame = dataset.build(base, origin, b.window_years, b.horizon_months, pairs, history)
@@ -120,6 +135,15 @@ def run(
         )
         index_now = frame.score["index_now"].to_numpy()
         prices = {m: np.exp(real[m] + index_now) for m in estimators.MODELS}
+        rng = ranges.fit_predict(frame, n_jobs)
+        bounds = {
+            "low": rng.low,
+            "high": rng.high,
+            "raw_low": rng.raw_low,
+            "raw_high": rng.raw_high,
+        }
+        for r in range_frame(frame.score, prices["lightgbm"], bounds):
+            range_rows.append({"origin": origin.isoformat(), **r})
         for r in score_frame(frame.score, prices):
             results.append({"origin": origin.isoformat(), "fit_sales": len(frame.fit), **r})
         keep = [
@@ -136,6 +160,8 @@ def run(
         part["origin"] = origin.isoformat()
         for m in estimators.MODELS:
             part[f"pred_{m}"] = prices[m]
+        for k, v in bounds.items():
+            part[k] = v
         pooled_parts.append(part)
         importance.append(
             pd.DataFrame(
@@ -151,10 +177,12 @@ def run(
             for r in results
             if r["origin"] == origin.isoformat() and r["group"] == "England and Wales"
         }
+        price = frame.score["price"].to_numpy()
+        cover = 100 * np.mean((price >= rng.low) & (price <= rng.high))
         print(
             f"{origin}: fit {len(frame.fit):,}, scored {len(frame.score):,}, median APE "
             + ", ".join(f"{m} {v:.1f}%" for m, v in overall.items())
-            + f" ({time.time() - t0:.0f}s)",
+            + f", 80% range coverage {cover:.1f}% ({time.time() - t0:.0f}s)",
             flush=True,
         )
 
@@ -164,11 +192,16 @@ def run(
     pooled = pd.DataFrame(
         score_frame(preds, {m: preds[f"pred_{m}"].to_numpy() for m in estimators.MODELS})
     )
+    pooled_bounds = {k: preds[k].to_numpy() for k in ("low", "high", "raw_low", "raw_high")}
+    point = preds["pred_lightgbm"].to_numpy()
+    range_rows += [{"origin": "all", **r} for r in range_frame(preds, point, pooled_bounds)]
+    rng_table = pd.DataFrame(range_rows)
     imp = pd.concat(importance, ignore_index=True)
     settings.outputs.mkdir(parents=True, exist_ok=True)
     res.round(3).to_csv(settings.outputs / f"backtest_{stage}_results.csv", index=False)
     pooled.round(3).to_csv(settings.outputs / f"backtest_{stage}_pooled.csv", index=False)
     imp.round(1).to_csv(settings.outputs / f"backtest_{stage}_importance.csv", index=False)
+    rng_table.round(3).to_csv(settings.outputs / f"backtest_{stage}_ranges.csv", index=False)
     preds.to_parquet(settings.warehouse.parent / f"backtest_{stage}_predictions.parquet")
     if stage == "final":
         _final_marker(settings).write_text(
@@ -177,6 +210,6 @@ def run(
     if log_to_mlflow:
         from property_price import tracking
 
-        tracking.log_backtest(settings, stage, res, pooled, imp)
+        tracking.log_backtest(settings, stage, res, pooled, imp, rng_table)
     print(f"done in {time.time() - started:.0f}s", flush=True)
     return pooled
