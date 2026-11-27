@@ -18,3 +18,9 @@
 | 14 | District and county from a postcode lookup for scored rows | Use the recorded district | The service only receives a postcode, so evaluation uses the same lookup to avoid a gap between test and service |
 | 15 | 80% range from LightGBM quantile models (10th, 90th percentiles) | Fixed percentage band | Width adapts to the area and type; coverage is measured on validation and test |
 | 16 | Decline when the outward postcode has fewer than 5 sales of the type, or is unknown | Always estimate | Few local sales means the estimate rests on wider areas only; 0.1% of test sales affected |
+| 17 | Complete Price Paid file, 1995 to present | Yearly files for recent years | Longest history for backtests across market phases; the 2023-2026 counts match the yearly files exactly |
+| 18 | Energy Performance Certificates for floor area, rooms, built form, age band and energy rating | Location-only model | Size and condition drive price within a street; the certificate attributes are the public source for them |
+| 19 | EPC address and postcode fields kept only in the ignored warehouse | Store them with outputs | They are not released under the Open Government Licence; they are needed only to match certificates to sales |
+| 20 | Match within the postcode on identical house and flat numbers plus word overlap; certificates grouped by UPRN; ties left unmatched | Fuzzy match on whole address strings | Numbers separate flats in the same building; leaving ties unmatched favours precision. Property type agrees for 96.7% of matched flats and 98.9-99.8% of houses |
+| 21 | Use the latest certificate lodged on or before the sale date | Latest certificate overall | A later certificate did not exist at the time of sale; using it would leak information |
+| 22 | Review the fixed £10,000 price floor in week 2 | Keep it | It removes 3,817 sales in 1995 but under 50 a year after 2005; a floor that moves with prices may suit 30 years better |

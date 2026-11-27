@@ -71,6 +71,6 @@ def project(tmp_path: Path):
         ],
         2026: [row("F1", 140000, "2026-02-01", "S10 7ZZ")],
     }
-    for year, rows in files.items():
-        (raw / f"pp-{year}.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    all_rows = [r for rows in files.values() for r in rows]
+    (raw / "pp-complete.csv").write_text("\n".join(all_rows) + "\n", encoding="utf-8")
     return load_settings(tmp_path)

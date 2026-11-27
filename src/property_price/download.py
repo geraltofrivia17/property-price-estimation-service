@@ -1,4 +1,4 @@
-"""Download the Price Paid Data yearly files and record their size and SHA-256."""
+"""Download the Price Paid Data files and record their size and SHA-256."""
 
 from __future__ import annotations
 
@@ -30,8 +30,7 @@ def download(settings: Settings, force: bool = False) -> list[dict]:
         with open(manifest_path, encoding="utf-8-sig", newline="") as f:
             existing = {row["file"]: row for row in csv.DictReader(f)}
     rows = []
-    for year in settings.years:
-        name = f"pp-{year}.csv"
+    for name in settings.files:
         url = f"{settings.base_url}/{name}"
         target = settings.raw_dir / name
         if target.exists() and not force:

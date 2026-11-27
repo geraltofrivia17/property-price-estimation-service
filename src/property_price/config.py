@@ -20,7 +20,7 @@ WINDOW_NAMES = ("train", "validation", "test", "final")
 class Settings:
     root: Path
     base_url: str
-    years: tuple[int, ...]
+    files: tuple[str, ...]
     raw_dir: Path
     warehouse: Path
     ppd_category: str
@@ -50,7 +50,7 @@ def load_settings(root: Path | None = None) -> Settings:
     return Settings(
         root=root,
         base_url=cfg["data"]["base_url"].rstrip("/"),
-        years=tuple(cfg["data"]["years"]),
+        files=tuple(cfg["data"]["files"]),
         raw_dir=root / cfg["data"]["raw_dir"],
         warehouse=root / cfg["data"]["warehouse"],
         ppd_category=cfg["eligibility"]["ppd_category"],

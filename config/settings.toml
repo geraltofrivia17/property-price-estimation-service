@@ -3,7 +3,8 @@
 
 [data]
 base_url = "https://price-paid-data.publicdata.landregistry.gov.uk"
-years = [2023, 2024, 2025, 2026]
+# Complete file: every sale since 1 January 1995, updated monthly by HM Land Registry.
+files = ["pp-complete.csv"]
 raw_dir = "data/raw"
 warehouse = "data/warehouse/ppd.duckdb"
 

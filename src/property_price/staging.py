@@ -1,8 +1,9 @@
 """Load the raw Price Paid files into DuckDB, keep eligible sales and log every exclusion.
 
 The published files have no header row; the column order follows HM Land Registry's guidance.
-Address fields (house number, flat, street, locality) are read but not kept in the sales table:
-the model works from the postcode area, and addresses are not needed or published.
+Address fields (house number or name, flat, street) are not kept in the sales table. They go to
+a separate `sale_addresses` table in the warehouse, used only to match Energy Performance
+Certificates to sales; the warehouse is ignored by git and addresses are never published.
 """
 
 from __future__ import annotations
@@ -55,14 +56,14 @@ def connect(settings: Settings) -> duckdb.DuckDBPyConnection:
 
 
 def build(settings: Settings, files: list[Path] | None = None) -> dict:
-    files = files or [settings.raw_dir / f"pp-{y}.csv" for y in settings.years]
+    files = files or [settings.raw_dir / name for name in settings.files]
     missing = [str(f) for f in files if not f.exists()]
     if missing:
         raise FileNotFoundError(f"raw files missing, run download first: {missing}")
     con = connect(settings)
     paths = "[" + ", ".join(f"'{f.as_posix()}'" for f in files) + "]"
     con.execute(f"""CREATE OR REPLACE TABLE raw_sales AS
-        SELECT *, regexp_extract(filename, '(pp-[0-9]{{4}})', 1) AS source_file
+        SELECT *, regexp_extract(filename, '(pp-[a-z0-9-]+)', 1) AS source_file
         FROM read_csv({paths}, header=false, columns={COLUMNS}, quote='"', filename=true)""")
     con.execute(f"""CREATE OR REPLACE TABLE classified AS
         SELECT *, CAST(substr(date_of_transfer, 1, 10) AS DATE) AS sale_date,
@@ -73,12 +74,18 @@ def build(settings: Settings, files: list[Path] | None = None) -> dict:
                split_part(upper(trim(postcode)), ' ', 1) AS outward,
                property_type, old_new, duration, town_city, district, county, source_file
         FROM classified WHERE exclusion_reason IS NULL""")
+    con.execute("""CREATE OR REPLACE TABLE sale_addresses AS
+        SELECT transaction_id, upper(trim(postcode)) AS postcode, upper(trim(saon)) AS saon,
+               upper(trim(paon)) AS paon, upper(trim(street)) AS street
+        FROM classified WHERE exclusion_reason IS NULL""")
     con.execute("""CREATE OR REPLACE TABLE exclusions AS
         SELECT exclusion_reason AS reason, count(*) AS sales
         FROM classified WHERE exclusion_reason IS NOT NULL GROUP BY 1 ORDER BY 2 DESC""")
-    summary = con.execute("""SELECT source_file, count(*) AS rows_read,
+    summary = con.execute("""SELECT year(sale_date) AS year, count(*) AS rows_read,
             count(*) FILTER (WHERE exclusion_reason IS NULL) AS eligible,
-            min(sale_date) AS first_sale, max(sale_date) AS last_sale
+            count(*) FILTER (WHERE exclusion_reason = 'category B sale') AS category_b,
+            count(*) FILTER (WHERE exclusion_reason = 'no postcode') AS no_postcode,
+            count(*) FILTER (WHERE exclusion_reason LIKE 'price below%') AS low_price
         FROM classified GROUP BY 1 ORDER BY 1""").df()
     exclusions = con.execute("SELECT * FROM exclusions").df()
     checks = run_checks(con, settings)
@@ -104,8 +111,12 @@ def run_checks(con: duckdb.DuckDBPyConnection, settings: Settings) -> pd.DataFra
             FROM classified""",
         "every sale date parsed": """SELECT count(*) FILTER (WHERE sale_date IS NULL) = 0
             FROM classified""",
-        "sale dates fall in their file's year": """SELECT count(*) FILTER (
-            WHERE strftime(sale_date, '%Y') <> substr(source_file, 4, 4)) = 0 FROM classified""",
+        "sale dates in a yearly file fall in its year": """SELECT count(*) FILTER (
+            WHERE regexp_matches(source_file, '^pp-[0-9]{4}$')
+              AND strftime(sale_date, '%Y') <> substr(source_file, 4, 4)) = 0 FROM classified""",
+        "sale dates are from 1995 onwards and not in the future": """SELECT count(*) FILTER (
+            WHERE sale_date < DATE '1995-01-01' OR sale_date > current_date) = 0
+            FROM classified""",
         f"eligible prices are at least {settings.min_price}": f"""SELECT
             count(*) FILTER (WHERE price < {settings.min_price}) = 0 FROM sales""",
         "eligible property types are D, S, T or F": f"""SELECT

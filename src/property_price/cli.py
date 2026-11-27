@@ -11,7 +11,18 @@ from property_price.config import load_settings
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m property_price")
     parser.add_argument(
-        "command", choices=["download", "build", "baselines", "train", "report", "serve", "all"]
+        "command",
+        choices=[
+            "download",
+            "build",
+            "baselines",
+            "epc",
+            "match",
+            "train",
+            "report",
+            "serve",
+            "all",
+        ],
     )
     parser.add_argument("--force", action="store_true", help="download again even if present")
     parser.add_argument("--no-mlflow", action="store_true", help="skip MLflow logging")
@@ -39,6 +50,17 @@ def main(argv: list[str] | None = None) -> None:
             "mae",
         ]
         print(results[cols].round(1).to_string(index=False))
+    if args.command == "epc":
+        from property_price import epc
+
+        files = epc.extract(settings)
+        print(epc.stage(settings, files).to_string(index=False))
+    if args.command == "match":
+        from property_price import match
+
+        out = match.run(settings)
+        print(out["by_year"].to_string(index=False))
+        print(out["agreement"].to_string(index=False))
     if args.command in ("train", "all"):
         from property_price import models
 

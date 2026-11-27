@@ -2,7 +2,8 @@ check,result
 every row read is either eligible or excluded once,pass
 transaction ids are unique,pass
 every sale date parsed,pass
-sale dates fall in their file's year,pass
+sale dates in a yearly file fall in its year,pass
+sale dates are from 1995 onwards and not in the future,pass
 eligible prices are at least 10000,pass
 "eligible property types are D, S, T or F",pass
 every eligible sale has an outward postcode,pass
