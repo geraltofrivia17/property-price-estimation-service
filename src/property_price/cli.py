@@ -8,7 +8,7 @@ from property_price import baselines, download, staging
 from property_price.config import load_settings
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m property_price")
     parser.add_argument(
         "command",
@@ -18,6 +18,9 @@ def main(argv: list[str] | None = None) -> None:
             "baselines",
             "epc",
             "match",
+            "geo",
+            "base",
+            "backtest",
             "train",
             "report",
             "serve",
@@ -26,7 +29,18 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--force", action="store_true", help="download again even if present")
     parser.add_argument("--no-mlflow", action="store_true", help="skip MLflow logging")
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--stage",
+        choices=["tuning", "headline", "final"],
+        default="tuning",
+        help="backtest stage (the final origin can be scored once only)",
+    )
+    parser.add_argument("--base", default=None, help="model base parquet (default: warehouse)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
     settings = load_settings()
     if args.command in ("download", "all"):
         download.download(settings, force=args.force)
@@ -61,6 +75,37 @@ def main(argv: list[str] | None = None) -> None:
         out = match.run(settings)
         print(out["by_year"].to_string(index=False))
         print(out["agreement"].to_string(index=False))
+    if args.command == "geo":
+        from property_price import geo
+
+        print(geo.stage(settings, geo.extract(settings)).to_string(index=False))
+        print(geo.coverage(settings).to_string(index=False))
+    if args.command == "base":
+        from property_price import base
+
+        print(base.build(settings).to_string(index=False))
+    if args.command == "backtest":
+        from pathlib import Path
+
+        from property_price import backtest
+
+        pooled = backtest.run(
+            settings,
+            args.stage,
+            Path(args.base) if args.base else None,
+            log_to_mlflow=not args.no_mlflow,
+        )
+        show = pooled[pooled["group"].isin(["England and Wales", "South Yorkshire"])]
+        cols = [
+            "model",
+            "group",
+            "n",
+            "median_abs_pct_error",
+            "within_10_pct",
+            "within_20_pct",
+            "median_signed_pct_error",
+        ]
+        print(show[cols].round(1).to_string(index=False))
     if args.command in ("train", "all"):
         from property_price import models
 

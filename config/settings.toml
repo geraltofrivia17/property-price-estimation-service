@@ -27,3 +27,27 @@ min_area_sales = 5
 [tracking]
 uri = "sqlite:///mlflow.db"
 experiment = "property-price-baselines"
+
+[backtest]
+# Rolling origins every six months. Tuning origins are used to choose model settings; headline
+# origins are reported; the final origin is scored once, after everything else is fixed.
+window_years = 5
+horizon_months = 6
+step_months = 6
+tuning = ["2016-01-01", "2017-07-01"]
+headline = ["2018-01-01", "2025-07-01"]
+final = "2026-01-01"
+experiment = "property-price-backtests"
+# Ridge gains nothing from millions of rows; it is fitted on a fixed random subset.
+ridge_max_rows = 1000000
+
+[model]
+objective = "regression_l1"
+n_estimators = 1500
+learning_rate = 0.05
+num_leaves = 255
+min_child_samples = 50
+subsample = 0.8
+subsample_freq = 1
+colsample_bytree = 0.8
+reg_lambda = 1.0

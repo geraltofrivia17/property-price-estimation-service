@@ -17,6 +17,18 @@ WINDOW_NAMES = ("train", "validation", "test", "final")
 
 
 @dataclass(frozen=True)
+class BacktestSettings:
+    window_years: int
+    horizon_months: int
+    step_months: int
+    tuning: tuple[date, date]
+    headline: tuple[date, date]
+    final: date
+    experiment: str
+    ridge_max_rows: int
+
+
+@dataclass(frozen=True)
 class Settings:
     root: Path
     base_url: str
@@ -30,6 +42,8 @@ class Settings:
     min_area_sales: int
     tracking_uri: str
     experiment: str
+    backtest: BacktestSettings
+    model_params: dict
 
     @property
     def outputs(self) -> Path:
@@ -60,6 +74,29 @@ def load_settings(root: Path | None = None) -> Settings:
         min_area_sales=int(cfg["baselines"]["min_area_sales"]),
         tracking_uri=uri,
         experiment=cfg["tracking"]["experiment"],
+        backtest=_backtest(cfg["backtest"]),
+        model_params=dict(cfg["model"]),
+    )
+
+
+def _backtest(b: dict) -> BacktestSettings:
+    tuning = tuple(date.fromisoformat(d) for d in b["tuning"])
+    headline = tuple(date.fromisoformat(d) for d in b["headline"])
+    final = date.fromisoformat(b["final"])
+    for d in (*tuning, *headline, final):
+        if d.day != 1:
+            raise ValueError("backtest origins must be the first day of a month")
+    if not tuning[0] <= tuning[1] < headline[0] <= headline[1] < final:
+        raise ValueError("tuning origins must come before headline origins, then the final one")
+    return BacktestSettings(
+        window_years=int(b["window_years"]),
+        horizon_months=int(b["horizon_months"]),
+        step_months=int(b["step_months"]),
+        tuning=tuning,
+        headline=headline,
+        final=final,
+        experiment=b["experiment"],
+        ridge_max_rows=int(b["ridge_max_rows"]),
     )
 
 

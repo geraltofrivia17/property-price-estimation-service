@@ -86,3 +86,65 @@ def log_model_run(settings: Settings, results: dict, meta: dict, bundle) -> None
         for name, df in results.items():
             mlflow.log_table(df.round(2), artifact_file=f"{name}.json")
         mlflow.log_artifacts(str(bundle), artifact_path="bundle")
+
+
+BACKTEST_METRICS = (
+    "median_abs_pct_error",
+    "within_10_pct",
+    "within_20_pct",
+    "median_signed_pct_error",
+    "mape",
+)
+BACKTEST_GROUPS = (
+    "England and Wales",
+    "South Yorkshire",
+    "type: flat",
+    "new build",
+    "EPC not matched",
+)
+
+
+def log_backtest(
+    settings: Settings,
+    stage: str,
+    results: pd.DataFrame,
+    pooled: pd.DataFrame,
+    importance: pd.DataFrame,
+) -> None:
+    """One parent run per backtest stage; one nested run per origin."""
+    b = settings.backtest
+    mlflow.set_tracking_uri(settings.tracking_uri)
+    if mlflow.get_experiment_by_name(b.experiment) is None:
+        mlflow.create_experiment(
+            b.experiment, artifact_location=(settings.root / "mlartifacts").as_uri()
+        )
+    mlflow.set_experiment(b.experiment)
+    with mlflow.start_run(run_name=f"backtest-{stage}"):
+        mlflow.set_tag("stage", stage)
+        mlflow.log_params(
+            {
+                "window_years": b.window_years,
+                "horizon_months": b.horizon_months,
+                "step_months": b.step_months,
+                "origins": len(results["origin"].unique()),
+                "min_area_sales": settings.min_area_sales,
+                "ridge_max_rows": b.ridge_max_rows,
+                **{f"lgbm_{k}": v for k, v in settings.model_params.items()},
+            }
+        )
+        for _, r in pooled[pooled["group"].isin(BACKTEST_GROUPS)].iterrows():
+            for m in BACKTEST_METRICS:
+                mlflow.log_metric(f"{r['model']}_{_key(r['group'])}_{m}", float(r[m]))
+        for origin, part in results.groupby("origin"):
+            with mlflow.start_run(run_name=f"origin-{origin}", nested=True):
+                mlflow.set_tag("origin", origin)
+                mlflow.log_param("fit_sales", int(part["fit_sales"].iloc[0]))
+                main = part[part["group"] == "England and Wales"]
+                for _, r in main.iterrows():
+                    mlflow.log_metric(f"{r['model']}_n", float(r["n"]))
+                    for m in BACKTEST_METRICS:
+                        mlflow.log_metric(f"{r['model']}_{m}", float(r[m]))
+        mlflow.log_table(pooled.round(3), artifact_file="pooled.json")
+        mlflow.log_table(results.round(3), artifact_file="results.json")
+        top = importance.groupby("feature")["gain"].sum().sort_values(ascending=False).reset_index()
+        mlflow.log_table(top.round(1), artifact_file="importance.json")
