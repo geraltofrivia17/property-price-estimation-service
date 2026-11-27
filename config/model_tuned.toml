@@ -1,0 +1,13 @@
+# Written by `python -m property_price tune`; do not edit by hand.
+# Chosen on the 2017-07-01 tuning origin over 16 trials; median absolute
+# % error on that origin's scored sales: 7.87%.
+[model]
+objective = "regression_l1"
+learning_rate = 0.05
+n_estimators = 3995
+subsample_freq = 1
+num_leaves = 927
+min_child_samples = 33
+subsample = 0.60614
+colsample_bytree = 0.799848
+reg_lambda = 21.382019
