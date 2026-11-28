@@ -52,6 +52,15 @@ resource "aws_iam_role_policy" "deploy" {
         Resource = aws_ecr_repository.service.arn
       },
       {
+        Sid    = "PullThroughCache"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:BatchImportUpstreamImage",
+          "ecr:CreateRepository", "ecr:GetDownloadUrlForLayer",
+        ]
+        Resource = "arn:aws:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/${aws_ecr_pull_through_cache_rule.ecr_public.ecr_repository_prefix}/*"
+      },
+      {
         Sid      = "UpdateService"
         Effect   = "Allow"
         Action   = ["lambda:GetFunction", "lambda:GetFunctionUrlConfig", "lambda:UpdateFunctionCode"]

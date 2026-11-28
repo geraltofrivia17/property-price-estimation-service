@@ -26,6 +26,13 @@ resource "aws_ecr_lifecycle_policy" "service" {
   })
 }
 
+# Images from public ECR (the Lambda Web Adapter) are fetched once by ECR and served from this
+# account as <registry>/ecr-public/<path>, instead of every build pulling them anonymously.
+resource "aws_ecr_pull_through_cache_rule" "ecr_public" {
+  ecr_repository_prefix = "ecr-public"
+  upstream_registry_url = "public.ecr.aws"
+}
+
 # Model bundles (bundles/<version>.tar.gz and bundles/CHAMPION) and monitoring reports.
 resource "aws_s3_bucket" "artifacts" {
   bucket = "${var.project}-artifacts-${data.aws_caller_identity.current.account_id}"

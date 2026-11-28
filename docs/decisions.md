@@ -44,8 +44,9 @@ repository's outputs. Earlier choices that were replaced are listed at the end.
 | 25 | Serving bundle of point and range models, a DuckDB lookup file and metadata; features built by the same functions as the backtest | Re-implement the features in the service | One code path; a test checks that served area features equal the training tables. Lookups query the file instead of loading every table |
 | 26 | Promotion gate: backtested error no worse than the champion's plus 0.1 points, range coverage 77-83%, smoke test in every region | Deploy every retrained model | A retrain that is worse, or whose ranges are badly calibrated, cannot reach the service unnoticed |
 | 27 | AWS Lambda container image with a function URL, through the Lambda Web Adapter | EC2, ECS or App Runner | Scales to zero, so an idle demo uses no compute; the same image runs locally and in CI |
-| 28 | GitHub Actions deploys through OpenID Connect to a role limited to this repository's production environment | Access keys stored as secrets | No long-lived credentials exist to leak |
+| 28 | GitHub Actions deploys through OpenID Connect to a role limited to this repository's production environment, matched on the immutable owner and repository IDs in the token subject | Access keys stored as secrets | No long-lived credentials exist to leak; a deleted and re-created repository with the same name cannot assume the role |
 | 29 | Monitoring on newly registered sales: error and range coverage against the backtest, and PSI of key inputs and the prediction, by month | Input drift only | Sale prices arrive with a lag, so the true error can be measured; drift explains why it moved. The first run flagged the new-build share, which falls because new builds are registered later |
+| 30 | The deploy build takes the Lambda Web Adapter through an ECR pull-through cache for public ECR | Pull from public ECR on every build | GitHub's shared runners hit public ECR's anonymous download limit (HTTP 429) on the first deploy build; the cache fetches the image once from inside AWS |
 
 ## Replaced
 

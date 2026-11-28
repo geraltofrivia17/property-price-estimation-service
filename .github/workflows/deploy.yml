@@ -57,7 +57,13 @@ jobs:
         run: |
           tag="${{ steps.bundle.outputs.name }}-${GITHUB_SHA::7}-r${GITHUB_RUN_NUMBER}"
           uri="${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${tag}"
-          docker build --target lambda --build-arg BUNDLE="${{ steps.bundle.outputs.name }}" -t "$uri" .
+          # The Lambda Web Adapter comes through this account's ECR pull-through cache for public ECR.
+          adapter="$(sed -n 's|^ARG ADAPTER_IMAGE=public.ecr.aws/||p' Dockerfile)"
+          test -n "$adapter"
+          docker build --target lambda \
+            --build-arg BUNDLE="${{ steps.bundle.outputs.name }}" \
+            --build-arg ADAPTER_IMAGE="${{ steps.ecr.outputs.registry }}/ecr-public/${adapter}" \
+            -t "$uri" .
           docker push "$uri"
           echo "uri=${uri}" >> "$GITHUB_OUTPUT"
 

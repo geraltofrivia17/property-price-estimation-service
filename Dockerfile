@@ -3,6 +3,11 @@
 #   lambda   the same plus the AWS Lambda Web Adapter (deployment)
 # Build after `python -m property_price train` and `register`, passing the bundle folder name:
 #   docker build --target service --build-arg BUNDLE=$(cat models/CHAMPION) -t property-price-service .
+# The adapter image; the deploy workflow passes the same image through the ECR pull-through cache
+# so that builds on shared CI runners do not depend on public ECR's anonymous download limit.
+ARG ADAPTER_IMAGE=public.ecr.aws/awsguru/aws-lambda-adapter:1.0.1
+FROM ${ADAPTER_IMAGE} AS adapter
+
 FROM python:3.13-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
@@ -26,5 +31,5 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \
 CMD ["uvicorn", "property_price.service:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM service AS lambda
-COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.0.1 /lambda-adapter /opt/extensions/lambda-adapter
+COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
 ENV AWS_LWA_PORT=8000 AWS_LWA_READINESS_CHECK_PATH=/health
