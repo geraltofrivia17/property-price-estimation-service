@@ -1,0 +1,21 @@
+{
+  "bundle": "2026-04-20261128T111746Z",
+  "origin": "2026-04-01",
+  "months": 6,
+  "scored_sales": 244489,
+  "median_abs_pct_error": 7.272369222171483,
+  "within_20_pct": 86.8149487297997,
+  "range_coverage_pct": 79.24691908429418,
+  "headline_median_abs_pct_error": null,
+  "status": "alert",
+  "alerts": [
+    "2026-08: psi_new_build 0.29",
+    "2026-09: psi_new_build 0.28"
+  ],
+  "watch": [
+    "2026-04: psi_new_build 0.17",
+    "2026-05: psi_new_build 0.20",
+    "2026-06: psi_new_build 0.20",
+    "2026-07: psi_new_build 0.23"
+  ]
+}
