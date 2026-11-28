@@ -32,7 +32,7 @@ resource "aws_lambda_function" "service" {
   image_uri                      = "${aws_ecr_repository.service.repository_url}:${var.image_tag}"
   architectures                  = ["x86_64"]
   memory_size                    = var.memory_mb
-  timeout                        = 30
+  timeout                        = var.timeout_s
   reserved_concurrent_executions = var.reserved_concurrency
   environment {
     variables = {

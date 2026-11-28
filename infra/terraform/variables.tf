@@ -55,6 +55,12 @@ variable "memory_mb" {
   default     = 2048
 }
 
+variable "timeout_s" {
+  description = "Lambda timeout; the first request in a new instance loads the model bundle"
+  type        = number
+  default     = 120
+}
+
 variable "reserved_concurrency" {
   description = "Upper limit on concurrent executions, as a cost guard; -1 for no reservation (new accounts may not allow one)"
   type        = number

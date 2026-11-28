@@ -139,7 +139,18 @@ def create_app(bundle: Path | None = None) -> FastAPI:
 
     def predictor() -> Predictor:
         if state["predictor"] is None:
-            state["predictor"] = Predictor(bundle or champion_bundle())
+            p = Predictor(bundle or champion_bundle())
+            log.info(
+                json.dumps(
+                    {
+                        "event": "bundle_loaded",
+                        "model_version": p.meta["version"],
+                        "seconds": p.load_seconds,
+                        "total_seconds": round(sum(p.load_seconds.values()), 3),
+                    }
+                )
+            )
+            state["predictor"] = p
         return state["predictor"]
 
     @app.get("/health")

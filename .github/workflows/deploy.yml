@@ -98,7 +98,15 @@ jobs:
         run: |
           url="$(aws lambda get-function-url-config --function-name "$FUNCTION" --query FunctionUrl --output text)"
           for i in $(seq 1 10); do curl -sf "${url}health" && break; sleep 3; done
-          version="$(curl -sf "${url}ready" | python -c 'import json,sys; print(json.load(sys.stdin)["model_version"])')"
+          # The first /ready in a new instance loads the bundle (up to the function timeout).
+          for i in 1 2 3; do
+            code="$(curl -s -o ready.json -w '%{http_code}' --max-time 150 "${url}ready")"
+            echo "/ready attempt ${i}: HTTP ${code}"
+            test "$code" = "200" && break
+            sleep 5
+          done
+          test "$code" = "200"
+          version="$(python -c 'import json; print(json.load(open("ready.json"))["model_version"])')"
           test "$version" = "${{ steps.bundle.outputs.name }}"
           body='{"postcode": "S10 2TN", "property_type": "T"}'
           curl -sf -X POST "${url}estimate" -H 'content-type: application/json' -d "$body" \

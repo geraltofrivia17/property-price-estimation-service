@@ -204,9 +204,12 @@ class Predictor:
         self.meta = json.loads((self.bundle / "metadata.json").read_text(encoding="utf-8"))
         if self.meta["bundle_format"] != BUNDLE_FORMAT:
             raise ValueError("bundle format not supported by this version of the code")
-        self.point = lgb.Booster(model_file=str(self.bundle / "point.txt"))
-        self.q_low = lgb.Booster(model_file=str(self.bundle / "q_low.txt"))
-        self.q_high = lgb.Booster(model_file=str(self.bundle / "q_high.txt"))
+        # Seconds taken by each part of the load, logged by the service (cold starts on Lambda).
+        self.load_seconds: dict[str, float] = {}
+        t = time.perf_counter()
+        for name in ("point", "q_low", "q_high"):
+            setattr(self, name, lgb.Booster(model_file=str(self.bundle / f"{name}.txt")))
+            t = self._timed(name, t)
         self.con = duckdb.connect(str(self.bundle / "lookup.duckdb"), read_only=True)
         self.index = hpi.Index(self.con.execute("SELECT * FROM price_index").df())
         self.features = self.meta["features"]
@@ -222,6 +225,12 @@ class Predictor:
                 else self.con.execute(f"SELECT * FROM {prior['table']}").df()
             )
             self.chains.append((chain, c["target"], prior_value))
+        self._timed("lookup", t)
+
+    def _timed(self, part: str, since: float) -> float:
+        now = time.perf_counter()
+        self.load_seconds[part] = round(now - since, 3)
+        return now
 
     def postcode(self, postcode: str) -> dict:
         pc = normalise_postcode(postcode)
