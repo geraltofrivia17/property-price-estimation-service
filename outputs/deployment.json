@@ -4,6 +4,6 @@
   "url": "https://jfcpjqiftcr62a4kgyxzm5hl5e0tkmeg.lambda-url.eu-north-1.on.aws/",
   "bundle": "2026-10-20261128T110418Z",
   "measured": "estimates took 1.7 to 3.3 s on a warm instance (most of it the explanation); a new instance took 8 to 29 s to start and load the model, of which fetching and loading the bundle from S3 took 5.4 to 11.4 s.",
-  "deploy_run": 10,
-  "commit": "5f77957"
+  "deploy_run": 11,
+  "commit": "4d628b1"
 }
