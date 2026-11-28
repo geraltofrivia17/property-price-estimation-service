@@ -28,9 +28,9 @@ jobs:
     env:
       FUNCTION: property-price-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -57,7 +57,7 @@ jobs:
         run: |
           tag="${{ steps.bundle.outputs.name }}-${GITHUB_SHA::7}-r${GITHUB_RUN_NUMBER}"
           uri="${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${tag}"
-          docker build --build-arg BUNDLE="${{ steps.bundle.outputs.name }}" -t "$uri" .
+          docker build --target lambda --build-arg BUNDLE="${{ steps.bundle.outputs.name }}" -t "$uri" .
           docker push "$uri"
           echo "uri=${uri}" >> "$GITHUB_OUTPUT"
 

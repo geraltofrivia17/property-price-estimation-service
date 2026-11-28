@@ -11,8 +11,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -30,8 +30,8 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -41,7 +41,7 @@ jobs:
           python tests/simulated.py ci_build
           mkdir -p models && cp -r ci_build/models/* models/
       - name: Build image
-        run: docker build --build-arg BUNDLE="$(cat models/CHAMPION)" -t property-price-service:ci .
+        run: docker build --target service --build-arg BUNDLE="$(cat models/CHAMPION)" -t property-price-service:ci .
       - name: Run and call the service
         run: |
           docker run -d --name svc -p 8000:8000 property-price-service:ci
