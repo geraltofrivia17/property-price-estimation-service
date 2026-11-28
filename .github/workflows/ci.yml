@@ -52,3 +52,16 @@ jobs:
           echo "$out"
           echo "$out" | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['range_low'] <= d['estimate'] <= d['range_high']"
           docker logs svc | tail -5
+
+  infra:
+    # Format and validate the Terraform without AWS credentials (no backend, no plan).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - name: Format
+        run: terraform -chdir=infra/terraform fmt -check -recursive
+      - name: Validate
+        run: |
+          terraform -chdir=infra/terraform init -backend=false -input=false
+          terraform -chdir=infra/terraform validate
