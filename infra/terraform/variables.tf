@@ -1,7 +1,7 @@
 variable "region" {
   description = "AWS region"
   type        = string
-  default     = "eu-west-2" # London
+  default     = "eu-north-1" # the region of the AWS project
 }
 
 variable "project" {
@@ -14,6 +14,22 @@ variable "github_repository" {
   description = "owner/name of the GitHub repository allowed to deploy"
   type        = string
   default     = "geraltofrivia17/property-price-estimation-service"
+}
+
+# Repositories created after 15 July 2026 receive OIDC tokens whose subject carries the owner and
+# repository IDs (repo:owner@id/name@id:...). The IDs never change, so a deleted and re-created
+# repository with the same name cannot assume the role. Both are shown under the repository's
+# Settings > Actions > OIDC.
+variable "github_owner_id" {
+  description = "Numeric ID of the GitHub account that owns the repository"
+  type        = string
+  default     = "146776184"
+}
+
+variable "github_repository_id" {
+  description = "Numeric ID of the GitHub repository"
+  type        = string
+  default     = "1475523424"
 }
 
 variable "image_tag" {

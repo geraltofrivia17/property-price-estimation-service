@@ -1,5 +1,11 @@
 # GitHub Actions deploys with short-lived credentials (OpenID Connect): no AWS keys are stored in
 # GitHub. Only workflows in the "production" environment of this repository can assume the role.
+locals {
+  github_owner   = split("/", var.github_repository)[0]
+  github_name    = split("/", var.github_repository)[1]
+  github_subject = "repo:${local.github_owner}@${var.github_owner_id}/${local.github_name}@${var.github_repository_id}:environment:production"
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -16,7 +22,7 @@ resource "aws_iam_role" "deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:environment:production"
+          "token.actions.githubusercontent.com:sub" = local.github_subject
         }
       }
     }]

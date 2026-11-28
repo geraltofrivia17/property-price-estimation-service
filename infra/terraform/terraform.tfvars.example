@@ -2,3 +2,4 @@
 alert_email = "name@example.com"
 # image_tag = "2026-10-20261127T120000Z-abc1234"   # after the first image is pushed
 # monthly_budget_usd = 5
+# For a fork: github_repository, github_owner_id, github_repository_id (Settings > Actions > OIDC)

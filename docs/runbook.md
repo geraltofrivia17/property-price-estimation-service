@@ -24,12 +24,12 @@ HM Land Registry updates the Price Paid complete file around the 20th working da
 The backtest (`backtest --stage headline`) is rerun only when the model settings or features
 change; `register` refuses a bundle whose settings differ from the backtested ones.
 
-Upload (AWS CLI signed in with `aws sso login`):
+Upload (AWS CLI signed in with `aws login --profile property-price`):
 
 ```powershell
 $v = (Get-Content models\CHAMPION).Trim()
-aws s3 cp "models\$v.tar.gz" "s3://<artifacts bucket>/bundles/$v.tar.gz"
-aws s3 cp models\CHAMPION "s3://<artifacts bucket>/bundles/CHAMPION"
+aws s3 cp "models\$v.tar.gz" "s3://<artifacts bucket>/bundles/$v.tar.gz" --profile property-price
+aws s3 cp models\CHAMPION "s3://<artifacts bucket>/bundles/CHAMPION" --profile property-price
 ```
 
 ## Monitoring status
@@ -65,18 +65,29 @@ objects) and in the MLflow registry.
 
 ## First-time AWS setup
 
-1. Create the AWS account and an IAM Identity Center user with administrator access; sign in
-   with `aws configure sso`.
-2. `cd infra/terraform`, copy `terraform.tfvars.example` to `terraform.tfvars` and set
-   `alert_email`.
-3. `terraform init` and `terraform apply`. This creates the ECR repository, the artifacts bucket,
-   the GitHub deploy role, the budget and the alert topic. Confirm the subscription email.
-4. In GitHub, create the environment `production` with variables `AWS_REGION`,
+The account is an AWS project (new AWS experience, owned by an AWS Builder ID with MFA). It works
+in one region, `eu-north-1`, and the command line signs in with temporary credentials from
+`aws login` (AWS CLI 2.32 or newer); no access keys are created.
+
+1. Sign the CLI in: `aws configure set region eu-north-1 --profile property-price`, then
+   `aws login --profile property-price` and choose the project in the browser. Credentials last up
+   to 12 hours; run `aws login` again to renew them.
+2. Give Terraform the session: in PowerShell,
+   `Invoke-Expression (aws configure export-credentials --profile property-price --format powershell | Out-String)`.
+3. `cd infra/terraform`, copy `terraform.tfvars.example` to `terraform.tfvars` and set
+   `alert_email`. For a different repository also set `github_repository`, `github_owner_id` and
+   `github_repository_id`: the IDs are in the repository's Settings > Actions > OIDC ("Default
+   subject claim prefix"). Repositories created after 15 July 2026 put them in the OIDC subject,
+   and the deploy role trusts only that exact subject.
+4. `terraform init`, `terraform plan -out tfplan`, read the plan, then `terraform apply tfplan`.
+   This creates the ECR repository, the artifacts bucket, the GitHub deploy role, the budget and
+   the alert topic. Confirm the subscription email.
+5. In GitHub, create the environment `production` with variables `AWS_REGION` (`eu-north-1`),
    `AWS_DEPLOY_ROLE_ARN`, `ARTIFACTS_BUCKET` and `ECR_REPOSITORY` from the Terraform outputs.
-5. Upload the champion bundle (above) and run the deploy workflow. The first run pushes the image
+6. Upload the champion bundle (above) and run the deploy workflow. The first run pushes the image
    and reports its tag.
-6. `terraform apply -var image_tag=<tag>` creates the function, its URL and the alarms.
-7. Run the deploy workflow again; it checks the live service.
+7. `terraform apply -var image_tag=<tag>` creates the function, its URL and the alarms.
+8. Run the deploy workflow again; it checks the live service.
 
 ## Costs
 
