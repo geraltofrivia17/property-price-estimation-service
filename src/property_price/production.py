@@ -196,6 +196,12 @@ def train(
     return out
 
 
+def _read_through(path: Path, chunk: int = 8 << 20) -> None:
+    with open(path, "rb") as f:
+        while f.read(chunk):
+            pass
+
+
 class Declined(Exception):
     """The service will not estimate this property; the message says why."""
 
@@ -213,6 +219,10 @@ class Predictor:
         for name in ("point", "q_low", "q_high"):
             setattr(self, name, lgb.Booster(model_file=str(self.bundle / f"{name}.txt")))
             t = self._timed(name, t)
+        # Read the lookup file through once: on Lambda the image is fetched lazily, so without
+        # this the first request for each area waits for its pages.
+        _read_through(self.bundle / "lookup.duckdb")
+        t = self._timed("lookup_read", t)
         self.con = duckdb.connect(str(self.bundle / "lookup.duckdb"), read_only=True)
         self.index = hpi.Index(self.con.execute("SELECT * FROM price_index").df())
         self.features = self.meta["features"]
@@ -381,12 +391,16 @@ class Predictor:
         return row
 
     def estimate(self, q: dict) -> dict:
+        t0 = time.perf_counter()
         row = self.frame(q)
         if float(np.expm1(row["n_all_outward"].iloc[0])) < 1:
             raise Declined("no sales in this postcode area in the last five years")
+        t1 = time.perf_counter()
         out = self.predict(row).iloc[0]
         now = self.index.value(row["region_key"].astype(str), np.array([self.index.last_month]))
+        t2 = time.perf_counter()
         contrib = self.contributions(row[self.features])[0]
+        t3 = time.perf_counter()
         effects: dict[str, float] = {}
         for name, value in zip(self.features, contrib[:-1], strict=True):
             effects[feature_group(name)] = effects.get(feature_group(name), 0.0) + float(value)
@@ -404,6 +418,12 @@ class Predictor:
             "postcode_terminated": bool(pd.notna(row["terminated"].iloc[0])),
             "price_level_month": _month_label(self.index.last_month),
             "model_version": self.meta["version"],
+            # Not part of the response: logged by the service.
+            "timings_ms": {
+                "frame": round(1000 * (t1 - t0), 1),
+                "predict": round(1000 * (t2 - t1), 1),
+                "explain": round(1000 * (t3 - t2), 1),
+            },
         }
 
 

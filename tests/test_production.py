@@ -36,13 +36,14 @@ def test_bundle_contents_and_metadata(bundle):
 def test_predictor_matches_area_and_declines(bundle):
     settings, base, path = bundle
     p = production.Predictor(path)
-    assert set(p.load_seconds) == {"point", "q_low", "q_high", "lookup"}
+    assert set(p.load_seconds) == {"point", "q_low", "q_high", "lookup_read", "lookup"}
     assert all(v >= 0 for v in p.load_seconds.values())
     sales = pd.read_parquet(base)
     pc = sales["postcode"].iloc[0]
     out = p.estimate({"postcode": pc.replace(" ", "").lower(), "property_type": "T"})
     assert out["range_low"] <= out["estimate"] <= out["range_high"] or out["range_low"] > 0
     assert out["sector_sales"] > 0
+    assert set(out["timings_ms"]) == {"frame", "predict", "explain"}
     assert 0.5 < out["estimate"] / sales.loc[sales["postcode"] == pc, "price"].median() < 2.0
     # Multiplicative explanation: baseline times every group effect gives the estimate.
     factor = np.prod([1 + v / 100 for v in out["explanation"].values()])

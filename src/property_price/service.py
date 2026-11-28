@@ -189,8 +189,10 @@ def create_app(bundle: Path | None = None) -> FastAPI:
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
         pc = normalise_postcode(req.postcode)
         outward = pc.split(" ")[0] if pc else None
+        steps = None
         try:
             out = model.estimate(req.model_dump())
+            steps = out["timings_ms"]
             resp = EstimateResponse(
                 status="ok",
                 estimate=_round(out["estimate"]),
@@ -224,6 +226,7 @@ def create_app(bundle: Path | None = None) -> FastAPI:
                         k for k, v in req.model_dump().items() if v not in (None, False)
                     ),
                     "latency_ms": round(1000 * seconds, 1),
+                    "steps_ms": steps,
                 }
             )
         )
