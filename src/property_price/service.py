@@ -2,7 +2,8 @@
 
 Run locally with `python -m property_price serve` and open http://127.0.0.1:8000.
 
-The model bundle is chosen by PROPERTY_PRICE_BUNDLE (a bundle folder) or, by default, the
+The model bundle is, in order: the version PROPERTY_PRICE_BUNDLE_VERSION fetched from the S3
+bucket PROPERTY_PRICE_BUNDLE_BUCKET (deployment), the folder PROPERTY_PRICE_BUNDLE, or the
 version named in models/CHAMPION. Each request is logged as one JSON line (outward postcode only,
 never the full postcode or price inputs). /metrics serves Prometheus text counters.
 """
@@ -22,6 +23,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from property_price import bundle_store
 from property_price.config import REPO_ROOT
 from property_price.production import Declined, Predictor, normalise_postcode
 
@@ -94,6 +96,16 @@ def champion_bundle(root: Path = REPO_ROOT) -> Path:
     return root / "models" / marker.read_text(encoding="utf-8").strip()
 
 
+def resolve_bundle(root: Path = REPO_ROOT) -> tuple[Path, dict[str, float]]:
+    """The bundle folder to serve, and the seconds spent fetching it (S3 only)."""
+    bucket = os.environ.get("PROPERTY_PRICE_BUNDLE_BUCKET")
+    version = os.environ.get("PROPERTY_PRICE_BUNDLE_VERSION")
+    if bucket and version:
+        dest = Path(os.environ.get("PROPERTY_PRICE_BUNDLE_DIR", "/tmp/bundles"))
+        return bundle_store.fetch(bucket, version, dest)
+    return champion_bundle(root), {}
+
+
 class Metrics:
     def __init__(self):
         self.requests = {"ok": 0, "declined": 0, "error": 0}
@@ -139,14 +151,16 @@ def create_app(bundle: Path | None = None) -> FastAPI:
 
     def predictor() -> Predictor:
         if state["predictor"] is None:
-            p = Predictor(bundle or champion_bundle())
+            path, seconds = (bundle, {}) if bundle else resolve_bundle()
+            p = Predictor(path)
+            seconds = {**seconds, **p.load_seconds}
             log.info(
                 json.dumps(
                     {
                         "event": "bundle_loaded",
                         "model_version": p.meta["version"],
-                        "seconds": p.load_seconds,
-                        "total_seconds": round(sum(p.load_seconds.values()), 3),
+                        "seconds": seconds,
+                        "total_seconds": round(sum(seconds.values()), 3),
                     }
                 )
             )

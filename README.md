@@ -77,7 +77,7 @@ Returns the estimate, an 80% range, the effect of each group of inputs against a
 - **Tracking:** every backtest is an MLflow parent run with one nested run per origin; tuning trials are logged too.
 - **Registry and gate:** `register` adds the bundle as a new version of `property-price-estimator` and makes it the champion only if its backtested error is no worse than the current champion's (0.1 point tolerance), range coverage is 77-83%, and a smoke test passes in every region; otherwise it stays a challenger.
 - **CI:** lint, format and tests on every push, then a job that trains a bundle on simulated data, builds the container image and calls the running service.
-- **Deployment:** [infra/terraform](infra/terraform) (ECR, S3, Lambda function URL, IAM role for GitHub OpenID Connect, alarms, a cost budget); the deploy workflow builds the image around the champion bundle, updates the function, checks the live service and rolls back if the check fails.
+- **Deployment:** [infra/terraform](infra/terraform) (ECR, S3, Lambda function URL, IAM role for GitHub OpenID Connect, alarms, a cost budget); the deploy workflow builds an image that names the champion bundle (each new Lambda instance fetches the bundle from S3), updates the function, checks the live service and rolls back if the check fails.
 - **Monitoring:** `monitor` scores sales registered after a bundle's origin; it reports error and range coverage by month against the backtest, and population stability of key inputs and of the prediction. See [docs/runbook.md](docs/runbook.md).
 
 ## Run it

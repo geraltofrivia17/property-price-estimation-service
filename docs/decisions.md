@@ -48,6 +48,7 @@ repository's outputs. Earlier choices that were replaced are listed at the end.
 | 29 | Monitoring on newly registered sales: error and range coverage against the backtest, and PSI of key inputs and the prediction, by month | Input drift only | Sale prices arrive with a lag, so the true error can be measured; drift explains why it moved. The first run flagged the new-build share, which falls because new builds are registered later |
 | 30 | The deploy build takes the Lambda Web Adapter through an ECR pull-through cache for public ECR | Pull from public ECR on every build | GitHub's shared runners hit public ECR's anonymous download limit (HTTP 429) on the first deploy build; the cache fetches the image once from inside AWS |
 | 31 | The explanation (TreeSHAP over 3,995 trees) is computed over chunks of trees in parallel threads and summed; Lambda memory set to 3008 MB, the cap for a new account, for 2 vCPUs | One whole-model call per request | For one request the explanation took 2.4 s of a 2.5 s estimate on a desktop CPU. SHAP values add up over trees, so the split result is the same up to rounding (largest difference 2.5e-14), and it took 1.27 s on 2 cores and 0.53 s on 6 |
+| 32 | The deployed image carries the code and the bundle version only; each new Lambda instance downloads the packed bundle from S3 into /tmp | The bundle inside the image | Reading the 560 MB bundle from the container image took 16.7 to 67.0 s per new instance on Lambda (the image is fetched lazily), against under 2 s to load the same files from a local disk |
 
 ## Replaced
 

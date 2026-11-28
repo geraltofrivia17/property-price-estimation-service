@@ -36,7 +36,7 @@ def test_bundle_contents_and_metadata(bundle):
 def test_predictor_matches_area_and_declines(bundle):
     settings, base, path = bundle
     p = production.Predictor(path)
-    assert set(p.load_seconds) == {"point", "q_low", "q_high", "lookup_read", "lookup"}
+    assert set(p.load_seconds) == {"point", "q_low", "q_high", "lookup"}
     assert all(v >= 0 for v in p.load_seconds.values())
     sales = pd.read_parquet(base)
     pc = sales["postcode"].iloc[0]

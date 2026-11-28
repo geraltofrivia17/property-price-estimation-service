@@ -1,7 +1,8 @@
 name: deploy
 
-# Builds the service image around the champion bundle in S3, pushes it to ECR, points the Lambda
-# function at it, and checks the live service. If the check fails, the previous image is restored.
+# Builds the service image for the champion bundle in S3 (the function fetches the bundle itself
+# on first use), pushes it to ECR, points the Lambda function at it, and checks the live service.
+# If the check fails, the previous image is restored.
 # Repository variables (Settings > Environments > production): AWS_REGION, AWS_DEPLOY_ROLE_ARN,
 # ARTIFACTS_BUCKET, ECR_REPOSITORY. No AWS keys are stored: credentials come from OpenID Connect.
 
@@ -35,7 +36,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Fetch the bundle
+      - name: Find the bundle
         id: bundle
         run: |
           name="${{ inputs.bundle }}"
@@ -43,10 +44,8 @@ jobs:
             aws s3 cp "s3://${{ vars.ARTIFACTS_BUCKET }}/bundles/CHAMPION" CHAMPION
             name="$(tr -d '[:space:]' < CHAMPION)"
           fi
-          mkdir -p models
-          aws s3 cp "s3://${{ vars.ARTIFACTS_BUCKET }}/bundles/${name}.tar.gz" bundle.tar.gz
-          tar -xzf bundle.tar.gz -C models
-          test -f "models/${name}/metadata.json"
+          # The image carries the version only; the function fetches this file on first use.
+          aws s3api head-object --bucket "${{ vars.ARTIFACTS_BUCKET }}" --key "bundles/${name}.tar.gz" > /dev/null
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - uses: aws-actions/amazon-ecr-login@v2

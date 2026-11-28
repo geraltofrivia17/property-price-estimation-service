@@ -19,7 +19,7 @@ HM Land Registry updates the Price Paid complete file around the 20th working da
 | 8. Register and gate | `python -m property_price register` | `outputs/promotion.json`; `models/CHAMPION` updated only if the gate passes |
 | 9. Package | `python -m property_price package` | `models/<version>.tar.gz` |
 | 10. Upload | see below | bundle in S3 |
-| 11. Deploy | GitHub > Actions > deploy > Run workflow | live service on the new bundle |
+| 11. Deploy | GitHub > Actions > deploy > Run workflow | live service on the new bundle (each new instance fetches it from S3 on its first request) |
 
 The backtest (`backtest --stage headline`) is rerun only when the model settings or features
 change; `register` refuses a bundle whose settings differ from the backtested ones.

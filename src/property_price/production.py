@@ -196,12 +196,6 @@ def train(
     return out
 
 
-def _read_through(path: Path, chunk: int = 8 << 20) -> None:
-    with open(path, "rb") as f:
-        while f.read(chunk):
-            pass
-
-
 class Declined(Exception):
     """The service will not estimate this property; the message says why."""
 
@@ -219,10 +213,6 @@ class Predictor:
         for name in ("point", "q_low", "q_high"):
             setattr(self, name, lgb.Booster(model_file=str(self.bundle / f"{name}.txt")))
             t = self._timed(name, t)
-        # Read the lookup file through once: on Lambda the image is fetched lazily, so without
-        # this the first request for each area waits for its pages.
-        _read_through(self.bundle / "lookup.duckdb")
-        t = self._timed("lookup_read", t)
         self.con = duckdb.connect(str(self.bundle / "lookup.duckdb"), read_only=True)
         self.index = hpi.Index(self.con.execute("SELECT * FROM price_index").df())
         self.features = self.meta["features"]
