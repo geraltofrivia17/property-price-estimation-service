@@ -2,7 +2,9 @@
 
 [![ci](https://github.com/geraltofrivia17/property-price-estimation-service/actions/workflows/ci.yml/badge.svg)](https://github.com/geraltofrivia17/property-price-estimation-service/actions/workflows/ci.yml)
 
-Sale-price estimates for houses and flats in England and Wales, built from every HM Land Registry sale since 1995 (29,804,281 standard sales), joined to 30,529,452 Energy Performance Certificates and ONS postcode geography. The model is tested the way it would be used: fitted on the past, scored on sales that happened afterwards, at 16 points in time from 2018-01 to 2025-07. It is tracked and registered in MLflow, promoted only through a gate, served by a FastAPI service with calibrated 80% ranges and per-request explanations, packaged as one container image, deployed to AWS Lambda with Terraform and GitHub Actions (OpenID Connect, no stored keys), and monitored for error and input drift on newly registered sales.
+Sale-price estimates for houses and flats in England and Wales, built from every HM Land Registry sale since 1995 (29,804,281 standard sales), joined to 30,529,452 Energy Performance Certificates and ONS postcode geography. The model is tested the way it would be used: fitted on the past, scored on sales that happened afterwards, at 16 points in time from 2018-01 to 2025-07. It is tracked and registered in MLflow, promoted only through a gate, served by a FastAPI service with calibrated 80% ranges and per-request explanations, packaged as one container image with Terraform and a GitHub Actions workflow to deploy it to AWS Lambda (OpenID Connect, no stored keys), and monitored for error and input drift on newly registered sales.
+
+**Status:** not deployed yet. Everything above runs locally; the CI workflow builds the service image and calls it, and the AWS resources are defined but not created.
 
 ## Results
 
@@ -20,9 +22,9 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 - **80% price range:** 79.0% of sales fell inside it (9.9% below, 11.1% above; 77.4% to 80.2% by origin); median width 32.0% of the estimate. Raw LightGBM quantile models covered 76.2%; conformal calibration over time (CQR) closes the gap.
 - **Groups (LightGBM):** South Yorkshire 8.5% (149,057 sales); flats 9.1%; new builds 5.8%; sales with a previous sale of the same property 7.2%; sales with no matched energy certificate 16.0% (308,181 sales). Full tables: [outputs/backtest_headline_pooled.csv](outputs/backtest_headline_pooled.csv), by origin and region in [outputs/backtest_headline_results.csv](outputs/backtest_headline_results.csv).
 - **Model settings** were chosen with Optuna (16 trials) on a tuning origin before the headline period, never on the results above: median absolute error on the tuning origins 8.34% with the starting settings, 8.20% tuned (927 leaves, 3995 trees).
-- **Final check:** Scored once after everything above was fixed: sales from January 2026 onwards (282,630 sales), median absolute error 7.5%, 85.5% within 20%, range coverage 79.1%.
+- **Final check:** Scored once after everything above was fixed: sales from January to June 2026 (282,630 sales), median absolute error 7.5%, 85.5% within 20%, range coverage 79.1%.
 - **Model registry:** Bundle `2026-10-20261128T110418Z` is registered version 1 and the current **champion**.
-- **Monitoring:** A bundle trained on data up to 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
+- **Monitoring:** A bundle trained on sales before 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09, against 0.0% in the year before): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
 
 ## How it works
 

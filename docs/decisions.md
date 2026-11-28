@@ -1,40 +1,58 @@
 # Decision log
 
+Each decision with the main alternative considered and the reason. Numbers are measured in this
+repository's outputs. Earlier choices that were replaced are listed at the end.
+
+## Data
+
 | # | Decision | Alternative | Reason |
 |---|---|---|---|
-| 1 | England and Wales, standard (category A) sales of D, S, T and F | One region; include category B | Category B covers repossessions, buy-to-lets identified by a mortgage, transfers to non-private buyers and type O; these are not comparable open-market sales |
-| 2 | Exclude prices below £10,000 | Keep every price | 21 such sales in the data, down to £1; not plausible open-market prices for a house or flat |
-| 3 | Fixed time windows by sale date, set before modelling | Random split | A random split lets a model learn from later sales of the same area and overstates accuracy |
-| 4 | Final window (2026) held back until the chosen model is fixed | Score it alongside test | Keeps one untouched check; recent months are also incomplete because sales are still being registered |
-| 5 | Median absolute % error and share within 10% and 20% as headline measures | MAPE | MAPE is dominated by a few very low recorded prices |
-| 6 | Address fields dropped at staging | Keep full addresses | Not needed at postcode-area level, and the address data carries its own licence conditions |
-| 7 | DuckDB for staging | pandas only | Three million rows staged in seconds with plain SQL |
-| 8 | MLflow with a local SQLite store | File store | All runs in one queryable file in the repository folder, ignored by git |
-| 9 | Area price levels at type, district, outward postcode and sector, each shrunk towards the wider area | One-hot postcodes | About 11,000 sectors; shrinkage keeps small areas stable |
-| 10 | Out-of-fold area levels for fitting rows | Levels from all fitting rows | A row's own price inside its area level leaks the target, worst in small sectors |
-| 11 | LightGBM with L1 loss on log price | L2 or Huber loss; ridge | Best on validation (16.3% against 16.6% for L2 and Huber, 16.9% for ridge); L1 on log price targets the median percentage error |
-| 12 | No market-trend adjustment | Linear trend from the fitting window | Prices were nearly flat over the fitting window (+0.29% a year); the adjustment did not change validation error |
-| 13 | Refit on training plus validation before scoring the test period | Keep the training-only fit | Uses the most recent data; settings were fixed on validation first, and the baseline is refitted the same way |
-| 14 | District and county from a postcode lookup for scored rows | Use the recorded district | The service only receives a postcode, so evaluation uses the same lookup to avoid a gap between test and service |
-| 15 | 80% range from LightGBM quantile models (10th, 90th percentiles) | Fixed percentage band | Width adapts to the area and type; coverage is measured on validation and test |
-| 16 | Decline when the outward postcode has fewer than 5 sales of the type, or is unknown | Always estimate | Few local sales means the estimate rests on wider areas only; 0.1% of test sales affected |
-| 17 | Complete Price Paid file, 1995 to present | Yearly files for recent years | Longest history for backtests across market phases; the 2023-2026 counts match the yearly files exactly |
-| 18 | Energy Performance Certificates for floor area, rooms, built form, age band and energy rating | Location-only model | Size and condition drive price within a street; the certificate attributes are the public source for them |
-| 19 | EPC address and postcode fields kept only in the ignored warehouse | Store them with outputs | They are not released under the Open Government Licence; they are needed only to match certificates to sales |
-| 20 | Match within the postcode on identical house and flat numbers plus word overlap; certificates grouped by UPRN; ties left unmatched | Fuzzy match on whole address strings | Numbers separate flats in the same building; leaving ties unmatched favours precision. Property type agrees for 96.7% of matched flats and 98.9-99.8% of houses |
-| 21 | Use the latest certificate lodged on or before the sale date | Latest certificate overall | A later certificate did not exist at the time of sale; using it would leak information |
-| 22 | Review the fixed £10,000 price floor in week 2 | Keep it | It removes 3,817 sales in 1995 but under 50 a year after 2005; a floor that moves with prices may suit 30 years better |
-| 23 | Repeat-sales house price index by region (Wales as one region), two-stage weighted, with a smoothness penalty, refitted at each origin from pairs completed before it | Official UK House Price Index | The official index is revised after publication; refitting from earlier pairs uses only what was known at the origin |
-| 24 | Target is log price minus the regional log index in the sale month; scored sales are converted back with the last month before the origin | Nominal price with a time feature | Trees cannot extrapolate a trend; removing the index lets five years of sales be pooled, and no market change after the origin is forecast |
-| 25 | Out-of-fold area levels with folds grouped by property | Folds by sale | Otherwise another sale of the same property, in another fold, feeds the row's own area level |
-| 26 | Previous sale of the same property as a feature, in real terms, only when it is before the origin (scored sales) or before the sale (fitting sales) | Ignore sale history | A repeat sale's earlier price is strong local evidence; the cut-off keeps it to what was known |
-| 27 | Rolling origins every six months: tuning 2016-01 to 2017-07, headline 2018-01 to 2025-07, final 2026-01 scored once | One fixed test window | Error is measured across market phases, including the 2020-21 stamp duty holiday and the 2022-23 rise in mortgage rates; model settings are chosen on tuning origins only |
-| 28 | Index-adjusted area median (B1) and ridge regression fitted in every backtest | LightGBM alone | Shows what the tree model adds over a local median and over a linear model on the same features |
-| 29 | 80% ranges by conformalised quantile regression, calibrated on the six months before each origin against the index of the month before them, separately by property type | Raw LightGBM quantile models | Raw quantiles are too narrow on later sales; calibrating on recent sales as if from an earlier origin includes the market movement that scored sales face |
-| 30 | LightGBM settings chosen with Optuna (TPE, seeded) on the last tuning origin, with the number of trees from early stopping; the hand-set defaults are the first trial | Tune on the headline origins | Headline results stay untouched by the choice; starting from the defaults means the search can only match or improve on them |
-| 31 | A scored sale's own energy certificate may be lodged after the origin (but on or before the sale) | Only certificates lodged before the origin | The certificate describes the property being valued, which the service receives as input at the time of the estimate; area levels, index and previous sales still stop at the origin |
-| 32 | Serving bundle of point and range models, a DuckDB lookup file and metadata; features built by the same functions as the backtest | Re-implement the features in the service | One code path; a test checks that served area features equal the training tables. DuckDB lookups keep memory low enough for Lambda |
-| 33 | Promotion gate: backtested error no worse than the champion's plus 0.1 points, range coverage 77-83%, smoke test in every region | Deploy every retrained model | A retrain that is worse, or whose ranges are badly calibrated, cannot reach the service unnoticed |
-| 34 | AWS Lambda container image with a function URL, through the Lambda Web Adapter | EC2, ECS or App Runner | Scales to zero and fits the free tier at demo traffic; the same image runs locally and in CI |
-| 35 | Monitoring on newly registered sales: error and range coverage against the backtest, and PSI of key inputs and the prediction, by month | Input drift only | Sale prices arrive with a lag, so the true error can be measured; drift explains why it moved |
-| 36 | Decline only for an unknown postcode or an outward postcode with no sales in five years; no refusal on thin sector data | Refuse when the postcode sector has few sales | In the headline backtest, sales in sectors with no sales in the previous five years (0.02% of sales) had 12.2% median absolute error and 77.5% range coverage, against 7.6% and 79.1% for sectors with 300 or more; the range stays honest, so an estimate is still useful |
+| 1 | England and Wales, standard (category A) sales of detached, semi-detached, terraced houses and flats | One region; include category B | Category B covers repossessions, buy-to-lets identified by a mortgage, transfers to non-private buyers and property type "Other"; these are not comparable open-market sales (1,859,636 excluded) |
+| 2 | Complete Price Paid file, 1995 to present | Yearly files for recent years | Longest history for backtests across market phases; the 2023-2026 counts match the yearly files exactly |
+| 3 | Exclude prices below £10,000, a fixed floor | A floor relative to each year's median | 24,697 sales removed, 3,817 of them in 1995 and under 50 a year after 2005; the earliest fitting window starts in 2011, so a moving floor would change only the oldest index pairs |
+| 4 | DuckDB for staging and matching | pandas only | 31.7 million sales and 30.5 million certificates processed with plain SQL on one PC |
+| 5 | Price Paid address fields kept only in a private warehouse table | Keep them with the sales | Needed only to match certificates; outputs and the model bundle hold no addresses |
+| 6 | Energy Performance Certificates for floor area, rooms, built form, age band, energy rating and floor level | Location-only model | Size and condition drive price within a street; the certificates are the public source |
+| 7 | EPC address and postcode fields kept only in the ignored warehouse | Store them with outputs | They are not released under the Open Government Licence; they are needed only for matching |
+| 8 | Match within the postcode on identical house and flat numbers plus word overlap; certificates grouped by UPRN; ties left unmatched | Fuzzy match on whole address strings | Numbers separate flats in the same building; leaving ties unmatched favours precision. Property type agrees for 96.7% of matched flats and 98.9-99.8% of houses |
+| 9 | Use the latest certificate lodged on or before the sale date | Latest certificate overall | A later certificate did not exist at the time of the sale |
+| 10 | ONS Postcode Directory for coordinates, LSOA/MSOA, rural-urban class and deprivation (ranked within each country) | Postcode text only | Fine-grained areas and position; 99.99-100% of sale postcodes found |
+
+## Model and evaluation
+
+| # | Decision | Alternative | Reason |
+|---|---|---|---|
+| 11 | Repeat-sales house price index by region (Wales as one region), two-stage weighted, with a smoothness penalty, refitted at each origin from pairs completed before it | Official UK House Price Index | The official index is revised after publication; refitting from earlier pairs uses only what was known at the origin. 12-month changes correlate 0.97-0.99 with the official index by region |
+| 12 | Target is log price minus the regional log index in the sale month; scored sales are converted back with the last month before the origin | Nominal price with a time feature | Trees cannot extrapolate a trend; removing the index lets five years of sales be pooled, and no market change after the origin is forecast |
+| 13 | Shrunken area price levels from district down to postcode, overall and by property type, and price per square metre | One-hot areas | 2.4 million postcodes in England and Wales; shrinkage towards the wider area keeps small areas stable |
+| 14 | Out-of-fold area levels for fitting rows, folds grouped by property | Levels from all fitting rows; folds by sale | A row's own price, or another sale of the same property, inside its area level leaks the target |
+| 15 | Previous sale of the same property as a feature, in real terms, only when it is before the origin (scored sales) or before the sale (fitting sales) | Ignore sale history | Strong local evidence for repeat sales; the cut-off keeps it to what was known |
+| 16 | A scored sale's own energy certificate may be lodged after the origin (but on or before the sale) | Only certificates lodged before the origin | The certificate describes the property being valued, which the service receives as input; area levels, index and previous sales still stop at the origin |
+| 17 | LightGBM with L1 loss on the real log price | L2 or Huber loss | L1 on log price targets the median percentage error; it was best when compared in the first version of the project |
+| 18 | Median absolute % error and share within 10% and 20% as headline measures | MAPE | MAPE is dominated by a few very low recorded prices; it is still reported |
+| 19 | Rolling origins every six months: tuning 2016-01 to 2017-07, headline 2018-01 to 2025-07, final 2026-01 scored once | One fixed test window | Error is measured across market phases, including the 2020-21 stamp duty holiday and the 2022-23 rise in mortgage rates; the order of periods is enforced when settings load, and the final stage refuses to run twice |
+| 20 | Index-adjusted area median (B1) and ridge regression fitted in every backtest | LightGBM alone | Shows what the tree model adds over a local median and over a linear model on the same features |
+| 21 | LightGBM settings chosen with Optuna (TPE, seeded) on the last tuning origin, trees by early stopping; the hand-set defaults are the first trial | Tune on the headline origins | Headline results stay untouched by the choice; the tuned settings also improved the three tuning origins not used in the search (8.34% to 8.20% pooled) |
+| 22 | 80% ranges by conformalised quantile regression, calibrated on the six months before each origin against the index of the month before them, separately by property type | Raw LightGBM quantile models | Raw quantiles covered 76.2% in the headline backtest; calibration on recent sales, as if from an earlier origin, includes the market movement that scored sales face (79.0%) |
+| 23 | Decline only for an unknown postcode or an outward postcode with no sales in five years | Refuse when the postcode sector has few sales | Sales in sectors with no sales in the previous five years (0.02% of headline sales) had 12.2% median absolute error and 77.5% range coverage, against 7.6% and 79.1% for sectors with 300 or more; the range stays honest |
+
+## Operations
+
+| # | Decision | Alternative | Reason |
+|---|---|---|---|
+| 24 | MLflow with a local SQLite store: one parent run per backtest stage, a nested run per origin | File store | All runs in one queryable file, ignored by git |
+| 25 | Serving bundle of point and range models, a DuckDB lookup file and metadata; features built by the same functions as the backtest | Re-implement the features in the service | One code path; a test checks that served area features equal the training tables. Lookups query the file instead of loading every table |
+| 26 | Promotion gate: backtested error no worse than the champion's plus 0.1 points, range coverage 77-83%, smoke test in every region | Deploy every retrained model | A retrain that is worse, or whose ranges are badly calibrated, cannot reach the service unnoticed |
+| 27 | AWS Lambda container image with a function URL, through the Lambda Web Adapter | EC2, ECS or App Runner | Scales to zero, so an idle demo uses no compute; the same image runs locally and in CI |
+| 28 | GitHub Actions deploys through OpenID Connect to a role limited to this repository's production environment | Access keys stored as secrets | No long-lived credentials exist to leak |
+| 29 | Monitoring on newly registered sales: error and range coverage against the backtest, and PSI of key inputs and the prediction, by month | Input drift only | Sale prices arrive with a lag, so the true error can be measured; drift explains why it moved. The first run flagged the new-build share, which falls because new builds are registered later |
+
+## Replaced
+
+| Earlier choice | Replaced by |
+|---|---|
+| Yearly files 2023-2026 with fixed train, validation and test windows | 2, 19 |
+| Area levels at district, outward and sector only; no property attributes | 6, 13 |
+| No market adjustment (prices were nearly flat in 2023-2025) | 11, 12 |
+| Raw quantile ranges | 22 |
+| Decline when the outward postcode has fewer than 5 sales of the type | 23 |

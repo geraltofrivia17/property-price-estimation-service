@@ -7,6 +7,7 @@ when they exist), draws docs/images/*.png and writes README.md from reports/temp
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from string import Template
 
@@ -220,6 +221,9 @@ def values(settings: Settings) -> dict[str, str]:
     v["trees"] = str(settings.model_params.get("n_estimators"))
 
     final = out / "backtest_final_pooled.csv"
+    b = settings.backtest
+    k = b.final.year * 12 + b.final.month - 1 + b.horizon_months - 1
+    last_final = date(k // 12, k % 12 + 1, 1)
     if final.exists():
         f = _row(pd.read_csv(final), model="lightgbm", group="England and Wales")
         fr = _row(
@@ -230,7 +234,7 @@ def values(settings: Settings) -> dict[str, str]:
         )
         v["final"] = (
             f"Scored once after everything above was fixed: sales from "
-            f"{settings.backtest.final:%B %Y} onwards ({_n(f['n'])} sales), median "
+            f"{settings.backtest.final:%B} to {last_final:%B %Y} ({_n(f['n'])} sales), median "
             f"absolute error {_pct(f['median_abs_pct_error'])}, "
             f"{_pct(f['within_20_pct'])} within 20%, range coverage "
             f"{_pct(fr['coverage_pct'])}."
@@ -252,7 +256,7 @@ def values(settings: Settings) -> dict[str, str]:
     if mon:
         m = json.loads(mon[-1].read_text(encoding="utf-8"))
         text = (
-            f"A bundle trained on data up to {m['origin'][:7]} scored "
+            f"A bundle trained on sales before {m['origin'][:7]} scored "
             f"{_n(m['scored_sales'])} later sales over {m['months']} months: median absolute "
             f"error {_pct(m['median_abs_pct_error'])}, range coverage "
             f"{_pct(m['range_coverage_pct'])}, status **{m['status']}**."
@@ -262,17 +266,38 @@ def values(settings: Settings) -> dict[str, str]:
         flagged = m["alerts"] + m["watch"]
         if flagged and all("psi_new_build" in a for a in flagged) and "new_build_pct" in perf:
             first, last = months.iloc[0], months.iloc[-1]
+            meta = settings.root / "models" / m["bundle"] / "metadata.json"
+            ref = ""
+            if meta.exists():
+                shares = json.loads(meta.read_text(encoding="utf-8"))["drift_reference"]
+                ref = (
+                    f", against {100 * shares['categorical'].get('1', 0.0):.1f}% in the year before"
+                )
             text += (
                 f" Every flag is the share of new builds among registered sales "
                 f"({first['new_build_pct']:.1f}% in {first['month']}, "
-                f"{last['new_build_pct']:.1f}% in {last['month']}): new builds are registered "
+                f"{last['new_build_pct']:.1f}% in {last['month']}{ref}): new builds are registered "
                 f"later than other sales, so the newest months under-count them. Error and "
                 f"coverage stayed on target, so it reflects data timing, not model decay."
             )
         v["monitoring"] = text
     else:
         v["monitoring"] = "No monitoring run yet."
+    v["deploy_status"] = deploy_status(settings)
     return v
+
+
+def deploy_status(settings: Settings) -> str:
+    """What has actually been deployed, from outputs/deployment.json (written by hand after a
+    deploy workflow run passes its live check)."""
+    path = settings.outputs / "deployment.json"
+    if not path.exists():
+        return (
+            "not deployed yet. Everything above runs locally; the CI workflow builds the "
+            "service image and calls it, and the AWS resources are defined but not created."
+        )
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return f"deployed on {d['date']}: {d['url']} (bundle `{d['bundle']}`)."
 
 
 def render(settings: Settings) -> Path:
