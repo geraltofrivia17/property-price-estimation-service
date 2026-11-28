@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -66,6 +67,36 @@ def test_readme_renders_from_outputs(project):  # noqa: F811
     ]
     _write(out, "hpi_comparison_monthly.csv", months)
     _write(out, "tuning_trials.csv", [{"number": 0, "state": "COMPLETE"}])
+    mon = out / "monitoring" / "b-test"
+    mon.mkdir(parents=True)
+    (mon / "report.json").write_text(
+        json.dumps(
+            {
+                "bundle": "b-test",
+                "origin": "2020-01-01",
+                "months": 2,
+                "scored_sales": 10,
+                "median_abs_pct_error": 7.0,
+                "range_coverage_pct": 80.0,
+                "status": "alert",
+                "alerts": ["2020-02: psi_new_build 0.3"],
+                "watch": [],
+            }
+        )
+    )
+    _write(
+        mon,
+        "performance.csv",
+        [
+            {"month": "2020-01", "new_build_pct": 2.0},
+            {"month": "2020-02", "new_build_pct": 0.5},
+            {"month": "all", "new_build_pct": 1.2},
+        ],
+    )
+    (settings.root / "models" / "b-test").mkdir(parents=True)
+    (settings.root / "models" / "b-test" / "metadata.json").write_text(
+        json.dumps({"drift_reference": {"categorical": {"new_build": {"0": 0.94, "1": 0.06}}}})
+    )
     (settings.root / "reports" / "templates").mkdir(parents=True)
     shutil.copy(
         REPO / "reports" / "templates" / "README.md.tmpl", settings.root / "reports" / "templates"
@@ -73,4 +104,6 @@ def test_readme_renders_from_outputs(project):  # noqa: F811
     text = report.render(settings).read_text(encoding="utf-8")
     assert "$" not in text.replace("$$", "")  # every placeholder filled
     assert "Not scored yet." in text
+    assert "(2.0% in 2020-01, 0.5% in 2020-02, against 6.0% in the bundle's last 12" in text
+    assert "not deployed yet" in text
     assert (settings.root / "docs" / "images" / "backtest_by_origin.png").stat().st_size > 1000

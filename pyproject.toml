@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "property-price"
 version = "2.0.0"
-description = "Property price estimation for England and Wales from HM Land Registry Price Paid Data"
+description = "Property price estimation service for England and Wales: data pipeline, rolling backtests, model registry, API and monitoring"
 authors = [{ name = "Munesh Kumar" }]
 license = "MIT"
 requires-python = ">=3.13"

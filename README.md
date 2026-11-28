@@ -24,7 +24,7 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 - **Model settings** were chosen with Optuna (16 trials) on a tuning origin before the headline period, never on the results above: median absolute error on the tuning origins 8.34% with the starting settings, 8.20% tuned (927 leaves, 3995 trees).
 - **Final check:** Scored once after everything above was fixed: sales from January to June 2026 (282,630 sales), median absolute error 7.5%, 85.5% within 20%, range coverage 79.1%.
 - **Model registry:** Bundle `2026-10-20261128T110418Z` is registered version 1 and the current **champion**.
-- **Monitoring:** A bundle trained on sales before 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09, against 0.0% in the year before): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
+- **Monitoring:** A bundle trained on sales before 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09, against 5.3% in the bundle's last 12 months of fitting sales): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
 
 ## How it works
 

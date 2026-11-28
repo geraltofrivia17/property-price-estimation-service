@@ -269,9 +269,10 @@ def values(settings: Settings) -> dict[str, str]:
             meta = settings.root / "models" / m["bundle"] / "metadata.json"
             ref = ""
             if meta.exists():
-                shares = json.loads(meta.read_text(encoding="utf-8"))["drift_reference"]
+                drift_ref = json.loads(meta.read_text(encoding="utf-8"))["drift_reference"]
+                share = drift_ref["categorical"]["new_build"].get("1", 0.0)
                 ref = (
-                    f", against {100 * shares['categorical'].get('1', 0.0):.1f}% in the year before"
+                    f", against {100 * share:.1f}% in the bundle's last 12 months of fitting sales"
                 )
             text += (
                 f" Every flag is the share of new builds among registered sales "
