@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 from test_backtest import project  # noqa: F401  (fixture)
@@ -107,3 +108,23 @@ def test_readme_renders_from_outputs(project):  # noqa: F811
     assert "(2.0% in 2020-01, 0.5% in 2020-02, against 6.0% in the bundle's last 12" in text
     assert "not deployed yet" in text
     assert (settings.root / "docs" / "images" / "backtest_by_origin.png").stat().st_size > 1000
+
+
+def test_deploy_status_reads_the_deployment_record(tmp_path):
+    settings = SimpleNamespace(outputs=tmp_path)
+    assert report.deploy_status(settings).startswith("not deployed yet")
+    (tmp_path / "deployment.json").write_text(
+        json.dumps(
+            {
+                "date": "2026-11-28",
+                "platform": "AWS Lambda",
+                "url": "https://example.invalid/",
+                "bundle": "b-test",
+                "measured": "about 3 s per estimate.",
+            }
+        )
+    )
+    assert report.deploy_status(settings) == (
+        "deployed on 2026-11-28 to AWS Lambda: https://example.invalid/ (bundle `b-test`). "
+        "Measured on 2026-11-28: about 3 s per estimate."
+    )

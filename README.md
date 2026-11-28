@@ -4,7 +4,7 @@
 
 Sale-price estimates for houses and flats in England and Wales, built from every HM Land Registry sale since 1995 (29,804,281 standard sales), joined to 30,529,452 Energy Performance Certificates and ONS postcode geography. The model is tested the way it would be used: fitted on the past, scored on sales that happened afterwards, at 16 points in time from 2018-01 to 2025-07. It is tracked and registered in MLflow, promoted only through a gate, served by a FastAPI service with calibrated 80% ranges and per-request explanations, packaged as one container image with Terraform and a GitHub Actions workflow to deploy it to AWS Lambda (OpenID Connect, no stored keys), and monitored for error and input drift on newly registered sales.
 
-**Status:** not deployed yet. Everything above runs locally; the CI workflow builds the service image and calls it, and the AWS resources are defined but not created.
+**Status:** deployed on 2026-11-28 to AWS Lambda (eu-north-1, 3008 MB, container image): https://jfcpjqiftcr62a4kgyxzm5hl5e0tkmeg.lambda-url.eu-north-1.on.aws/ (bundle `2026-10-20261128T110418Z`). Measured on 2026-11-28: estimates took 1.7 to 3.3 s on a warm instance (most of it the explanation); a new instance took 8 to 29 s to start and load the model, of which fetching and loading the bundle from S3 took 5.4 to 11.4 s.
 
 ## Results
 

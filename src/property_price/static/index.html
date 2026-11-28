@@ -25,7 +25,9 @@
 </head>
 <body>
 <h1>Property Price Estimation Service</h1>
-<p class="sub">England and Wales. Built from HM Land Registry sales, energy certificates and ONS postcode data.</p>
+<p class="sub">England and Wales. Built from HM Land Registry sales, energy certificates and ONS postcode data.
+The service scales to zero, so the first estimate after a quiet period can take up to half a minute while
+the model loads; later ones take a few seconds.</p>
 <form id="f">
   <label for="postcode">Postcode</label>
   <input id="postcode" value="S10 2TN" required autocomplete="postal-code">
@@ -69,8 +71,19 @@ document.getElementById("f").addEventListener("submit", async e => {
     build_year: num("build_year"), energy_rating: val("energy_rating") || null,
     previous_price: num("previous_price"), previous_sale_date: val("previous_sale_date") || null };
   out.style.display = "block";
-  out.textContent = "Estimating…";
-  const r = await fetch("estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  out.textContent = "Estimating… (up to half a minute if the model has to load first)";
+  let r;
+  try {
+    r = await fetch("estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    out.textContent = "The service could not be reached. Please try again.";
+    return;
+  }
+  if (!r.ok) {
+    out.textContent = r.status === 422 ? "Please check the details entered."
+      : "The service did not answer (HTTP " + r.status + "). Please try again.";
+    return;
+  }
   const d = await r.json();
   out.replaceChildren();
   if (!r.ok) { out.textContent = "Please check the inputs."; return; }

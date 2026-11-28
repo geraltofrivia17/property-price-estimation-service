@@ -298,7 +298,10 @@ def deploy_status(settings: Settings) -> str:
             "service image and calls it, and the AWS resources are defined but not created."
         )
     d = json.loads(path.read_text(encoding="utf-8"))
-    return f"deployed on {d['date']}: {d['url']} (bundle `{d['bundle']}`)."
+    text = f"deployed on {d['date']} to {d['platform']}: {d['url']} (bundle `{d['bundle']}`)."
+    if "measured" in d:
+        text += f" Measured on {d['date']}: {d['measured']}"
+    return text
 
 
 def render(settings: Settings) -> Path:

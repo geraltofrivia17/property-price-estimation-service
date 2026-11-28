@@ -82,14 +82,14 @@ resource "aws_cloudwatch_log_metric_filter" "estimate_latency" {
 resource "aws_cloudwatch_metric_alarm" "slow" {
   count               = length(aws_lambda_function.service)
   alarm_name          = "${var.project}-service-slow"
-  alarm_description   = "95th percentile estimate latency above 2 seconds in three 5-minute periods"
+  alarm_description   = "95th percentile estimate latency above 5 seconds in three 5-minute periods (measured about 3 s with the explanation on 2 vCPUs)"
   namespace           = "PropertyPrice"
   metric_name         = "EstimateLatency"
   extended_statistic  = "p95"
   period              = 300
   evaluation_periods  = 3
   datapoints_to_alarm = 3
-  threshold           = 2000
+  threshold           = 5000
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
