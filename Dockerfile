@@ -38,7 +38,10 @@ RUN pip install ".[aws]"
 ARG BUNDLE
 RUN test -n "$BUNDLE" || (echo "pass --build-arg BUNDLE=<bundle version>" && exit 1)
 COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
+# Importing the libraries takes longer than Lambda's 10 s init window on a new instance; with
+# async init the adapter ends init at 9.8 s and finishes the readiness check in the first request,
+# instead of Lambda restarting the init.
 ENV PROPERTY_PRICE_ROOT=/app PROPERTY_PRICE_BUNDLE_VERSION=${BUNDLE} \
-    AWS_LWA_PORT=8000 AWS_LWA_READINESS_CHECK_PATH=/health
+    AWS_LWA_PORT=8000 AWS_LWA_READINESS_CHECK_PATH=/health AWS_LWA_ASYNC_INIT=true
 USER app
 CMD ["uvicorn", "property_price.service:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000"]
