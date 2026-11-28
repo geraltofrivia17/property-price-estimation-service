@@ -155,6 +155,8 @@ def run(
             "prev_real",
             "county",
             "region_key",
+            "n_all_sector",
+            "n_all_outward",
         ]
         part = frame.score[keep].copy()
         part["origin"] = origin.isoformat()

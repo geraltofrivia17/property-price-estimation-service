@@ -68,6 +68,8 @@ class Frame:
     score: pd.DataFrame
     features: list[str]
     index: hpi.Index
+    level_tables: list[levels.Tables]
+    categories: dict[str, list[str]]
 
 
 # ---------- EPC field parsing ----------
@@ -223,8 +225,10 @@ def build(
     fit["real_y"] = np.log(fit["price"]) - index.value(fit["region_key"], fit["m"])
     fit["ppsqm"] = fit["real_y"] - fit["log_floor_area"]
     score["index_now"] = index.value(score["region_key"], np.full(len(score), index.last_month))
+    level_tables = []
     for chain, target in [(c, "real_y") for c in AREA_CHAINS] + [(PPSQM_CHAIN, "ppsqm")]:
         enc_fit, tables = levels.encode_out_of_fold(fit, chain, target)
+        level_tables.append(tables)
         fit = fit.join(enc_fit)
         score = score.join(levels.encode(score, tables))
     fit = fit.join(_previous_sale(history, fit, index, fit["sale_date"]))
@@ -233,8 +237,18 @@ def build(
     )
     level_cols = [c for c in fit.columns if c.startswith(("lvl_", "n_")) and c != "n_prev_sales"]
     features = CATEGORICAL + NUMERIC + level_cols
+    categories = {}
     for col in CATEGORICAL:
         cats = sorted(set(fit[col].astype(str)))
+        categories[col] = cats
         fit[col] = pd.Categorical(fit[col].astype(str), categories=cats)
         score[col] = pd.Categorical(score[col].astype(str), categories=cats)
-    return Frame(origin=origin, fit=fit, score=score, features=features, index=index)
+    return Frame(
+        origin=origin,
+        fit=fit,
+        score=score,
+        features=features,
+        index=index,
+        level_tables=level_tables,
+        categories=categories,
+    )

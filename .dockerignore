@@ -1,7 +1,12 @@
 .venv
+.git
 data
 mlartifacts
 mlflow.db
+optuna.db
 outputs
 tests
-.git
+docs
+reports
+**/__pycache__
+*.egg-info

@@ -1,86 +1,59 @@
-import numpy as np
+"""HTTP service on a bundle trained from simulated sales."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from test_backtest import project  # noqa: F401  (fixture)
+from test_production import bundle  # noqa: F401  (fixture)
 
-from property_price import features as F
-from property_price import models
-from property_price.service import create_app, load_bundle
+from property_price.service import champion_bundle, create_app
 
 
 @pytest.fixture
-def client(tmp_path):
-    rng = np.random.default_rng(0)
-    n = 600
-    rows = pd.DataFrame(
-        {
-            "transaction_id": [str(i) for i in range(n)],
-            "price": rng.integers(100_000, 400_000, n),
-            "property_type": rng.choice(["D", "S", "T", "F"], n),
-            "district": "SHEFFIELD",
-            "county": "SOUTH YORKSHIRE",
-            "outward": rng.choice(["S10", "S11"], n),
-            "new_build": 0,
-            "leasehold": 0,
-            "month_of_year": rng.integers(1, 13, n),
-            "fold": rng.integers(0, 5, n),
-        }
-    )
-    rows["sector"] = rows["outward"] + " 2"
-    rows["y"] = np.log(rows["price"])
-    rows["sale_date"] = pd.Timestamp("2024-01-01")
-    X = F.encode_out_of_fold(rows)
-    small = dict(n_estimators=20, min_child_samples=5)
-    point = models.lgb.LGBMRegressor(objective="regression_l1", verbose=-1, **small).fit(
-        X[F.FEATURES], rows["y"]
-    )
-    lo, hi = (
-        models.lgb.LGBMRegressor(objective="quantile", alpha=a, verbose=-1, **small).fit(
-            X[F.FEATURES], rows["y"]
-        )
-        for a in (0.1, 0.9)
-    )
-    meta = {
-        "model": "test",
-        "fitted_on": ["2024-01-01", "2024-01-01"],
-        "fitting_sales": n,
-        "features": F.FEATURES,
-        "range": [0.1, 0.9],
-        "min_area_sales": 5,
-        "created_utc": "",
-        "test_median_abs_pct_error": 0,
-    }
-    path = models.save_bundle(
-        tmp_path / "bundle", point, lo, hi, F.fit_tables(rows), models.postcode_lookup(rows), meta
-    )
-    load_bundle.cache_clear()
-    yield TestClient(create_app(path))
-    load_bundle.cache_clear()
+def client(bundle):  # noqa: F811
+    settings, base, path = bundle
+    pc = pd.read_parquet(base)["postcode"].iloc[0]
+    return TestClient(create_app(path)), pc
 
 
-def test_estimate_has_ordered_range(client):
-    r = client.post("/estimate", json={"postcode": "s10 2ab", "property_type": "T"})
-    body = r.json()
-    assert r.status_code == 200 and body["status"] == "ok"
-    assert body["range_low"] <= body["estimate"] <= body["range_high"]
+def test_estimate_ok_with_range_explanation_and_metrics(client):
+    c, pc = client
+    assert c.get("/health").json() == {"status": "ok"}
+    r = c.post("/estimate", json={"postcode": pc, "property_type": "S", "floor_area": 95})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["status"] == "ok"
+    assert d["range_low"] <= d["estimate"] <= d["range_high"]
+    assert d["estimate"] % 1000 == 0
+    assert "floor area and rooms" in d["explanation"]
+    assert c.get("/ready").json()["status"] == "ready"
+    info = c.get("/model-info").json()
+    assert info["version"] == d["model_version"]
+    text = c.get("/metrics").text
+    assert 'estimate_requests_total{status="ok"} 1' in text
+    assert "estimate_latency_seconds_count 1" in text
 
 
-def test_unknown_area_is_declined(client):
-    body = client.post("/estimate", json={"postcode": "EH1 1YZ", "property_type": "T"}).json()
-    assert body["status"] == "declined" and body["estimate"] is None
+def test_declines_and_validation(client):
+    c, _ = client
+    d = c.post("/estimate", json={"postcode": "SW1A 1AA", "property_type": "T"}).json()
+    assert d["status"] == "declined" and "not found" in d["reason"]
+    assert c.post("/estimate", json={"postcode": "S1 1AA", "property_type": "X"}).status_code == 422
+    bad_area = {"postcode": "S1 1AA", "property_type": "T", "floor_area": 5}
+    assert c.post("/estimate", json=bad_area).status_code == 422
+    assert 'estimate_requests_total{status="declined"} 1' in c.get("/metrics").text
 
 
-def test_invalid_input_is_rejected(client):
-    assert (
-        client.post("/estimate", json={"postcode": "hello", "property_type": "T"}).status_code
-        == 422
-    )
-    assert (
-        client.post("/estimate", json={"postcode": "S10 2AB", "property_type": "O"}).status_code
-        == 422
-    )
-
-
-def test_health_and_model_info(client):
-    assert client.get("/health").json() == {"status": "ok"}
-    assert client.get("/model-info").json()["min_area_sales"] == 5
+def test_champion_marker_and_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv("PROPERTY_PRICE_BUNDLE", raising=False)
+    (tmp_path / "models").mkdir()
+    with pytest.raises(FileNotFoundError):
+        champion_bundle(tmp_path)
+    (tmp_path / "models" / "CHAMPION").write_text("2026-10-x\n")
+    assert champion_bundle(tmp_path) == tmp_path / "models" / "2026-10-x"
+    monkeypatch.setenv("PROPERTY_PRICE_BUNDLE", "/somewhere")
+    assert champion_bundle(tmp_path) == Path("/somewhere")

@@ -1,5 +1,6 @@
-# Price Paid Data source and the fixed evaluation windows.
-# Windows are set before any model is trained and are not changed after looking at results.
+# Data sources, backtest design and model settings.
+# The backtest origins are set before any model is trained and are not changed after looking at
+# headline results.
 
 [data]
 base_url = "https://price-paid-data.publicdata.landregistry.gov.uk"
@@ -18,19 +19,13 @@ ppd_category = "A"
 property_types = ["D", "S", "T", "F"]
 min_price = 10000
 
-[windows]
-train = ["2023-01-01", "2024-12-31"]
-validation = ["2025-01-01", "2025-06-30"]
-test = ["2025-07-01", "2025-12-31"]
-final = ["2026-01-01", "2026-09-30"]
-
 [baselines]
-# Minimum training sales for a postcode-area median to be used.
+# Minimum fitting sales for a postcode-area median to be used by the B1 baseline.
 min_area_sales = 5
 
 [tracking]
 uri = "sqlite:///mlflow.db"
-experiment = "property-price-baselines"
+experiment = "property-price"
 
 [backtest]
 # Rolling origins every six months. Tuning origins are used to choose model settings; headline

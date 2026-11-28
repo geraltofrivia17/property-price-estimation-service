@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from simulated import simulated_base
 
 from property_price import backtest, dataset, estimators, hpi
 from property_price.config import load_settings
@@ -17,66 +18,11 @@ from property_price.config import load_settings
 REPO = Path(__file__).resolve().parents[1]
 
 
-def simulated_base(path: Path, n_props: int = 1500, seed: int = 7) -> Path:
-    """A model base with the real column layout and made-up values: two regions, rising prices,
-    repeat sales, and some sales without an energy certificate."""
-    rng = np.random.default_rng(seed)
-    rows = []
-    for p in range(n_props):
-        region = "E12000003" if p % 2 else "E12000007"
-        district = f"D{p % 6}"
-        outward = f"{district}O{p % 3}"
-        sector = f"{outward} {p % 4}"
-        ptype = "DSTF"[p % 4]
-        level = 12 + (0.6 if region == "E12000007" else 0) + 0.2 * (p % 6) / 6 + rng.normal(0, 0.1)
-        area = rng.uniform(50, 150)
-        months = np.sort(rng.choice(np.arange(12, 144), size=rng.integers(1, 4), replace=False))
-        for i, m in enumerate(months):
-            price = np.exp(level + 0.004 * m + 0.5 * np.log(area / 90) + rng.normal(0, 0.08))
-            matched = rng.random() < 0.85
-            rows.append(
-                {
-                    "transaction_id": f"T{p}-{i}",
-                    "price": int(price),
-                    "sale_date": date(2010 + m // 12, m % 12 + 1, 15),
-                    "property_type": ptype,
-                    "old_new": "Y" if i == 0 and p % 20 == 0 else "N",
-                    "duration": "L" if ptype == "F" else "F",
-                    "postcode": f"{sector}A{p % 8}",
-                    "outward": outward,
-                    "sector": sector,
-                    "district": district,
-                    "county": "SOUTH YORKSHIRE" if p % 6 == 0 else "OTHER",
-                    "property_id": f"P{p}",
-                    "match_status": "matched" if matched else "unmatched",
-                    "epc_floor_area": area if matched else None,
-                    "epc_rooms": int(area // 20) if matched else None,
-                    "epc_age_band": "1950-1966" if matched else None,
-                    "epc_built_form": "Detached" if matched else None,
-                    "epc_property_type": ("Flat" if ptype == "F" else "House") if matched else None,
-                    "epc_energy_rating": "C" if matched else None,
-                    "epc_floor_level": "1st" if matched and ptype == "F" else None,
-                    "epc_age_days": 400.0 if matched else None,
-                    "easting": 400000 + 100 * (p % 50),
-                    "northing": 380000 + 100 * (p % 40),
-                    "lsoa": f"L{p % 30}",
-                    "msoa": f"M{p % 10}",
-                    "local_authority": district,
-                    "region": region,
-                    "country": "E92000001",
-                    "rural_urban": "C1",
-                    "area_class": "2a",
-                    "imd_percentile": float(p % 100),
-                }
-            )
-    out = path / "model_base.parquet"
-    pd.DataFrame(rows).to_parquet(out)
-    return out
-
-
 @pytest.fixture
 def project(tmp_path: Path):
-    shutil.copytree(REPO / "config", tmp_path / "config")
+    # Only the base settings: a tuned-settings file in the repository must not leak into tests.
+    (tmp_path / "config").mkdir()
+    shutil.copy(REPO / "config" / "settings.toml", tmp_path / "config")
     (tmp_path / "data" / "warehouse").mkdir(parents=True)
     settings = load_settings(tmp_path)
     b = dataclasses.replace(

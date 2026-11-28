@@ -1,0 +1,76 @@
+"""The README is generated from output files; every placeholder must be filled."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pandas as pd
+from test_backtest import project  # noqa: F401  (fixture)
+
+from property_price import backtest, report
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _write(out: Path, name: str, rows: list[dict]) -> None:
+    pd.DataFrame(rows).to_csv(out / name, index=False)
+
+
+def test_readme_renders_from_outputs(project):  # noqa: F811
+    settings, base = project
+    out = settings.outputs
+    backtest.run(settings, "tuning", base, log_to_mlflow=False, n_jobs=1)
+    for f in out.glob("backtest_tuning_*.csv"):
+        shutil.copy(f, out / f.name.replace("backtest_tuning_", "backtest_tuning_default_"))
+    backtest.run(settings, "headline", base, log_to_mlflow=False, n_jobs=1)
+    _write(
+        out,
+        "staging_summary.csv",
+        [
+            {
+                "year": 1995,
+                "rows_read": 10,
+                "eligible": 9,
+                "category_b": 1,
+                "no_postcode": 0,
+                "low_price": 0,
+            }
+        ],
+    )
+    _write(
+        out,
+        "exclusions.csv",
+        [
+            {"reason": r, "sales": 1}
+            for r in ("category B sale", "price below 10000", "no postcode")
+        ],
+    )
+    _write(out, "data_checks.csv", [{"check": "x", "result": "pass"}])
+    _write(out, "epc_profile.csv", [{"year": 2020, "certificates": 5}])
+    _write(out, "epc_match_by_year.csv", [{"year": 2020, "certificate_before_sale_pct": 95.0}])
+    _write(
+        out,
+        "epc_match_agreement.csv",
+        [{"property_type": t, "type_agrees_pct": 99.0} for t in "DSTF"],
+    )
+    _write(out, "model_base_summary.csv", [{"sales": 9, "properties": 5}])
+    _write(out, "geo_coverage.csv", [{"year": 2020, "postcode_found_pct": 100.0}])
+    _write(
+        out, "hpi_comparison.csv", [{"corr_12m_change": 0.98, "mean_abs_diff_12m_change_pts": 1.0}]
+    )
+    months = [
+        {"region_key": k, "month": m, "ours_12m": 1.0, "official_12m": 1.2}
+        for k in ("E12000007", "E12000003", "Wales")
+        for m in range(24)
+    ]
+    _write(out, "hpi_comparison_monthly.csv", months)
+    _write(out, "tuning_trials.csv", [{"number": 0, "state": "COMPLETE"}])
+    (settings.root / "reports" / "templates").mkdir(parents=True)
+    shutil.copy(
+        REPO / "reports" / "templates" / "README.md.tmpl", settings.root / "reports" / "templates"
+    )
+    text = report.render(settings).read_text(encoding="utf-8")
+    assert "$" not in text.replace("$$", "")  # every placeholder filled
+    assert "Not scored yet." in text
+    assert (settings.root / "docs" / "images" / "backtest_by_origin.png").stat().st_size > 1000

@@ -59,4 +59,6 @@ def build(settings: Settings) -> pd.DataFrame:
             FROM base""").df()
     finally:
         con.close()
+    settings.outputs.mkdir(parents=True, exist_ok=True)
+    summary.to_csv(settings.outputs / "model_base_summary.csv", index=False)
     return summary

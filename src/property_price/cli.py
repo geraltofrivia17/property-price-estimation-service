@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from property_price import baselines, download, staging
+from property_price import download, staging
 from property_price.config import load_settings
 
 
@@ -15,7 +15,6 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[
             "download",
             "build",
-            "baselines",
             "epc",
             "match",
             "geo",
@@ -24,9 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
             "tune",
             "hpi-check",
             "train",
+            "register",
+            "monitor",
+            "package",
             "report",
             "serve",
-            "all",
         ],
     )
     parser.add_argument("--force", action="store_true", help="download again even if present")
@@ -38,6 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="backtest stage (the final origin can be scored once only)",
     )
     parser.add_argument("--base", default=None, help="model base parquet (default: warehouse)")
+    parser.add_argument("--bundle", default=None, help="model bundle (default: newest)")
+    parser.add_argument("--origin", default=None, help="train: first month not used (YYYY-MM-01)")
     parser.add_argument("--trials", type=int, default=40, help="tuning trials")
     parser.add_argument("--timeout-minutes", type=int, default=150, help="tuning time limit")
     return parser
@@ -46,28 +49,15 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     settings = load_settings()
-    if args.command in ("download", "all"):
+    if args.command == "download":
         download.download(settings, force=args.force)
-    if args.command in ("build", "all"):
+    if args.command == "build":
         out = staging.build(settings)
         print(out["summary"].to_string(index=False))
         print(out["exclusions"].to_string(index=False))
         print(out["checks"].to_string(index=False))
         if (out["checks"]["result"] != "pass").any():
             raise SystemExit("a data check failed")
-    if args.command in ("baselines", "all"):
-        results = baselines.run(settings, log_to_mlflow=not args.no_mlflow)
-        cols = [
-            "baseline",
-            "window",
-            "group",
-            "n",
-            "median_abs_pct_error",
-            "within_10_pct",
-            "within_20_pct",
-            "mae",
-        ]
-        print(results[cols].round(1).to_string(index=False))
     if args.command == "epc":
         from property_price import epc
 
@@ -129,32 +119,55 @@ def main(argv: list[str] | None = None) -> None:
 
         base = Path(args.base) if args.base else None
         print(ukhpi.run(settings, base).round(2).to_string(index=False))
-    if args.command in ("train", "all"):
-        from property_price import models
+    if args.command == "train":
+        from datetime import date
+        from pathlib import Path
 
-        results = models.run(settings, log_to_mlflow=not args.no_mlflow)
-        res = results["model_results"]
-        show = res[res["group"].isin(["England and Wales", "South Yorkshire"])]
-        cols = [
-            "model",
-            "window",
-            "group",
-            "n",
-            "median_abs_pct_error",
-            "within_10_pct",
-            "within_20_pct",
-            "mae",
-            "median_signed_pct_error",
-        ]
-        print(show[cols].round(1).to_string(index=False))
-        print(results["range_coverage"].round(1).to_string(index=False))
-        print(results["abstention"].round(1).to_string(index=False))
-    if args.command in ("report", "all"):
+        from property_price import production
+
+        origin = date.fromisoformat(args.origin) if args.origin else None
+        production.train(settings, Path(args.base) if args.base else None, origin)
+    if args.command == "register":
+        import json
+        from pathlib import Path
+
+        from property_price import registry
+
+        if args.bundle:
+            bundle = Path(args.bundle)
+        else:
+            bundle = sorted(p for p in (settings.root / "models").iterdir() if p.is_dir())[-1]
+        print(json.dumps(registry.register(settings, bundle), indent=2))
+    if args.command == "monitor":
+        import json
+        from pathlib import Path
+
+        from property_price import monitor
+
+        if args.bundle:
+            bundle = Path(args.bundle)
+        else:
+            bundle = sorted(p for p in (settings.root / "models").iterdir() if p.is_dir())[-1]
+        base = Path(args.base) if args.base else None
+        print(json.dumps(monitor.run(settings, bundle, base), indent=2))
+    if args.command == "package":
+        import tarfile
+        from pathlib import Path
+
+        models = settings.root / "models"
+        if args.bundle:
+            bundle = Path(args.bundle)
+        else:
+            bundle = models / (models / "CHAMPION").read_text(encoding="utf-8").strip()
+        target = models / f"{bundle.name}.tar.gz"
+        with tarfile.open(target, "w:gz") as tar:
+            tar.add(bundle, arcname=bundle.name)
+        print(f"{target} ({target.stat().st_size} bytes)")
+    if args.command == "report":
         from property_price import report
 
-        report.render(settings)
-        print("README.md written from outputs/")
+        print(f"{report.render(settings)} written from outputs/")
     if args.command == "serve":
         import uvicorn
 
-        uvicorn.run("property_price.service:app", host="127.0.0.1", port=8000)
+        uvicorn.run("property_price.service:app_factory", factory=True, host="127.0.0.1", port=8000)

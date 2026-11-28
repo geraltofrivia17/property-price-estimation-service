@@ -2,21 +2,36 @@ from datetime import date
 
 import pytest
 
-from property_price.config import load_settings, validate_windows
+from property_price.config import _backtest, load_settings
 
 
-def test_repository_settings_load_and_windows_are_ordered():
+def test_repository_settings_load_and_backtest_origins_are_ordered():
     s = load_settings()
-    assert s.windows["train"][0] == date(2023, 1, 1)
-    assert s.windows["final"][1] == date(2026, 9, 30)
+    b = s.backtest
+    assert b.tuning[1] < b.headline[0] <= b.headline[1] < b.final
+    assert b.final == date(2026, 1, 1)
+    assert s.model_params["objective"] == "regression_l1"
 
 
-def test_overlapping_windows_are_rejected():
-    windows = {
-        "train": (date(2023, 1, 1), date(2024, 12, 31)),
-        "validation": (date(2024, 12, 1), date(2025, 6, 30)),
-        "test": (date(2025, 7, 1), date(2025, 12, 31)),
-        "final": (date(2026, 1, 1), date(2026, 9, 30)),
+def _cfg(**over):
+    base = {
+        "window_years": 5,
+        "horizon_months": 6,
+        "step_months": 6,
+        "tuning": ["2016-01-01", "2017-07-01"],
+        "headline": ["2018-01-01", "2025-07-01"],
+        "final": "2026-01-01",
+        "experiment": "x",
+        "ridge_max_rows": 10,
     }
-    with pytest.raises(ValueError, match="overlaps"):
-        validate_windows(windows)
+    return {**base, **over}
+
+
+def test_headline_origins_may_not_overlap_tuning_origins():
+    with pytest.raises(ValueError, match="before headline"):
+        _backtest(_cfg(headline=["2017-01-01", "2025-07-01"]))
+
+
+def test_origins_must_be_month_starts():
+    with pytest.raises(ValueError, match="first day"):
+        _backtest(_cfg(final="2026-01-15"))

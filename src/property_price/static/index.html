@@ -5,52 +5,94 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Property Price Estimation Service</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2.5rem auto; padding: 0 1rem; color: #1d1d1f; }
+  :root { --ink: #1d1d1f; --muted: #5a5f66; --line: #c9ced6; --accent: #1f5fbf; --up: #2e7d4f; --down: #b3412e; }
+  body { font-family: system-ui, sans-serif; max-width: 38rem; margin: 2.5rem auto; padding: 0 1rem; color: var(--ink); }
   h1 { font-size: 1.4rem; margin-bottom: .2rem; }
-  p.sub { color: #555; margin-top: 0; }
+  p.sub { color: var(--muted); margin-top: 0; }
   label { display: block; margin: .9rem 0 .3rem; font-weight: 600; }
-  input, select { width: 100%; padding: .55rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; box-sizing: border-box; }
+  input, select { width: 100%; padding: .55rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 6px; box-sizing: border-box; }
   .row { display: flex; gap: 1rem; } .row > div { flex: 1; }
-  button { margin-top: 1.2rem; padding: .65rem 1.2rem; font-size: 1rem; border: 0; border-radius: 6px; background: #1f5fbf; color: #fff; cursor: pointer; }
+  details { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  button { margin-top: 1.2rem; padding: .65rem 1.2rem; font-size: 1rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
   #out { margin-top: 1.5rem; padding: 1rem; border-radius: 8px; background: #f3f5f8; display: none; }
   .big { font-size: 1.8rem; font-weight: 700; }
-  small { color: #555; display: block; margin-top: .6rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: .8rem; font-size: .95rem; }
+  td { padding: .25rem 0; } td.v { text-align: right; font-variant-numeric: tabular-nums; width: 5rem; }
+  .bar { height: .55rem; border-radius: 3px; }
+  small { color: var(--muted); display: block; margin-top: .8rem; }
 </style>
 </head>
 <body>
 <h1>Property Price Estimation Service</h1>
-<p class="sub">England and Wales, from HM Land Registry sales.</p>
+<p class="sub">England and Wales. Built from HM Land Registry sales, energy certificates and ONS postcode data.</p>
 <form id="f">
   <label for="postcode">Postcode</label>
-  <input id="postcode" value="S10 2TN" required>
+  <input id="postcode" value="S10 2TN" required autocomplete="postal-code">
   <div class="row">
-    <div><label for="type">Property type</label>
-      <select id="type"><option value="D">Detached</option><option value="S">Semi-detached</option>
-      <option value="T" selected>Terraced</option><option value="F">Flat</option></select></div>
+    <div><label for="property_type">Property type</label>
+      <select id="property_type"><option value="D">Detached</option><option value="S">Semi-detached</option>
+      <option value="T" selected>Terraced</option><option value="F">Flat or maisonette</option></select></div>
     <div><label for="tenure">Tenure</label>
       <select id="tenure"><option value="freehold">Freehold</option><option value="leasehold">Leasehold</option></select></div>
   </div>
-  <label><input type="checkbox" id="newbuild" style="width:auto"> New build</label>
+  <label><input type="checkbox" id="new_build" style="width:auto"> New build</label>
+  <details>
+    <summary>More about the property (optional, improves the estimate)</summary>
+    <div class="row">
+      <div><label for="floor_area">Floor area (m²)</label><input id="floor_area" type="number" min="11" max="1999"></div>
+      <div><label for="rooms">Habitable rooms</label><input id="rooms" type="number" min="1" max="49"></div>
+    </div>
+    <div class="row">
+      <div><label for="build_year">Year built</label><input id="build_year" type="number" min="1600"></div>
+      <div><label for="energy_rating">Energy rating</label>
+        <select id="energy_rating"><option value="">Not known</option><option>A</option><option>B</option><option>C</option>
+        <option>D</option><option>E</option><option>F</option><option>G</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="previous_price">Last sale price (£)</label><input id="previous_price" type="number" min="1001"></div>
+      <div><label for="previous_sale_date">Last sale date</label><input id="previous_sale_date" type="date"></div>
+    </div>
+  </details>
   <button type="submit">Estimate</button>
 </form>
-<div id="out"></div>
+<div id="out" aria-live="polite"></div>
 <script>
 const fmt = v => "£" + v.toLocaleString("en-GB");
+const val = id => document.getElementById(id).value;
+const num = id => val(id) === "" ? null : Number(val(id));
 document.getElementById("f").addEventListener("submit", async e => {
   e.preventDefault();
   const out = document.getElementById("out");
-  const body = { postcode: document.getElementById("postcode").value,
-    property_type: document.getElementById("type").value,
-    tenure: document.getElementById("tenure").value,
-    new_build: document.getElementById("newbuild").checked };
+  const body = { postcode: val("postcode"), property_type: val("property_type"), tenure: val("tenure"),
+    new_build: document.getElementById("new_build").checked, floor_area: num("floor_area"), rooms: num("rooms"),
+    build_year: num("build_year"), energy_rating: val("energy_rating") || null,
+    previous_price: num("previous_price"), previous_sale_date: val("previous_sale_date") || null };
+  out.style.display = "block";
+  out.textContent = "Estimating…";
   const r = await fetch("estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json();
-  out.style.display = "block";
-  if (!r.ok) { out.textContent = "Please check the postcode."; return; }
-  if (d.status === "declined") { out.innerHTML = "<b>No estimate.</b> " + d.reason; return; }
-  out.innerHTML = '<div class="big">' + fmt(d.estimate) + '</div>' +
-    '<div>80% range ' + fmt(d.range_low) + ' to ' + fmt(d.range_high) + '</div>' +
-    '<small>' + d.note + ' Based on ' + d.area_sales + ' sales in this postcode area.</small>';
+  out.replaceChildren();
+  if (!r.ok) { out.textContent = "Please check the inputs."; return; }
+  if (d.status === "declined") { const b = document.createElement("b"); b.textContent = "No estimate. ";
+    out.append(b, d.reason); return; }
+  const big = document.createElement("div"); big.className = "big"; big.textContent = fmt(d.estimate);
+  const range = document.createElement("div"); range.textContent = "80% range " + fmt(d.range_low) + " to " + fmt(d.range_high);
+  const table = document.createElement("table");
+  const max = Math.max(...Object.values(d.explanation).map(Math.abs), 1);
+  for (const [k, v] of Object.entries(d.explanation)) {
+    const tr = table.insertRow();
+    tr.insertCell().textContent = k;
+    const bar = document.createElement("div"); bar.className = "bar";
+    bar.style.width = (100 * Math.abs(v) / max) + "%"; bar.style.background = v >= 0 ? "var(--up)" : "var(--down)";
+    const c = tr.insertCell(); c.style.width = "40%"; c.append(bar);
+    const t = tr.insertCell(); t.className = "v"; t.textContent = (v > 0 ? "+" : "") + v.toFixed(1) + "%";
+  }
+  const note = document.createElement("small");
+  note.textContent = "Effects are against a baseline of " + fmt(d.baseline) + ". " + d.note +
+    " Price level: " + d.price_level_month + ". " + d.sector_sales.toLocaleString("en-GB") +
+    " sales in this postcode sector in the last five years. Model " + d.model_version + ".";
+  out.append(big, range, table, note);
 });
 </script>
 </body>

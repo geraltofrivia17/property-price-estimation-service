@@ -1,86 +1,279 @@
-"""Fill the README from the measured output files, so every number comes from a run."""
+"""README and charts generated from the measured output files, so every number comes from a run.
+
+`python -m property_price report` reads outputs/*.csv (and the promotion and monitoring reports
+when they exist), draws docs/images/*.png and writes README.md from reports/templates.
+"""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from string import Template
 
 import pandas as pd
 
 from property_price.config import Settings
 
+SERIES = {"lightgbm": "#257de0", "ridge": "#f47230", "b1": "#00b894"}
+LABELS = {"lightgbm": "LightGBM", "ridge": "Ridge regression", "b1": "Area median (B1)"}
+TEXT, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 
-def _pct(v: float) -> str:
-    return f"{v:.1f}%"
+
+def _pct(v: float, digits: int = 1) -> str:
+    return f"{v:.{digits}f}%"
 
 
-def _gbp(v: float) -> str:
-    return f"£{v:,.0f}"
+def _n(v: float) -> str:
+    return f"{int(round(v)):,}"
+
+
+def _row(df: pd.DataFrame, **match) -> pd.Series:
+    q = df
+    for k, v in match.items():
+        q = q[q[k] == v]
+    if q.empty:
+        raise ValueError(f"no row for {match}")
+    return q.iloc[0]
+
+
+def _style(ax):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(MUTED)
+    ax.tick_params(colors=MUTED, labelsize=9)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def chart_backtest(results: pd.DataFrame, path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    main = results[results["group"] == "England and Wales"]
+    fig, ax = plt.subplots(figsize=(8, 3.6), dpi=150)
+    for model in ("b1", "ridge", "lightgbm"):
+        part = main[main["model"] == model].sort_values("origin")
+        x = pd.to_datetime(part["origin"])
+        ax.plot(
+            x,
+            part["median_abs_pct_error"],
+            color=SERIES[model],
+            linewidth=2,
+            marker="o",
+            markersize=4,
+            label=LABELS[model],
+        )
+        ax.annotate(
+            LABELS[model],
+            (x.iloc[-1], part["median_abs_pct_error"].iloc[-1]),
+            xytext=(6, 0),
+            textcoords="offset points",
+            va="center",
+            fontsize=9,
+            color=TEXT,
+        )
+    _style(ax)
+    ax.set_ylim(bottom=0)
+    ax.set_ylabel("Median absolute % error", color=TEXT, fontsize=9)
+    fig.suptitle(
+        "Backtest error by origin (six months scored after each origin)",
+        x=0.01,
+        ha="left",
+        fontsize=10,
+        color=TEXT,
+    )
+    ax.legend(frameon=False, fontsize=9, loc="lower left", bbox_to_anchor=(0, 1.0), ncols=3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def chart_hpi(monthly: pd.DataFrame, path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+
+    regions = [
+        ("E12000007", "London"),
+        ("E12000003", "Yorkshire and The Humber"),
+        ("Wales", "Wales"),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(9, 2.9), dpi=150, sharey=True)
+    for ax, (key, name) in zip(axes, regions, strict=True):
+        part = monthly[monthly["region_key"] == key].dropna(subset=["ours_12m"])
+        x = pd.to_datetime(
+            {"year": 1995 + part["month"] // 12, "month": part["month"] % 12 + 1, "day": 1}
+        )
+        ax.plot(
+            x, part["official_12m"], color=SERIES["ridge"], linewidth=1.6, label="Official UK HPI"
+        )
+        ax.plot(x, part["ours_12m"], color=SERIES["lightgbm"], linewidth=1.6, label="This project")
+        ax.axhline(0, color=MUTED, linewidth=0.8)
+        ax.xaxis.set_major_locator(mdates.YearLocator(10))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+        _style(ax)
+        ax.set_title(name, loc="left", fontsize=9, color=TEXT)
+    axes[0].set_ylabel("12-month change, %", color=TEXT, fontsize=9)
+    axes[0].legend(frameon=False, fontsize=8, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
 
 
 def values(settings: Settings) -> dict[str, str]:
     out = settings.outputs
-    res = pd.read_csv(out / "model_results.csv")
-    cov = pd.read_csv(out / "range_coverage.csv")
-    abst = pd.read_csv(out / "abstention.csv")
-    summ = pd.read_csv(out / "staging_summary.csv")
+    staging = pd.read_csv(out / "staging_summary.csv")
     excl = pd.read_csv(out / "exclusions.csv").set_index("reason")["sales"]
     checks = pd.read_csv(out / "data_checks.csv")
     if (checks["result"] != "pass").any():
         raise SystemExit("a data check failed; README not written")
+    epc = pd.read_csv(out / "epc_profile.csv")
+    match = pd.read_csv(out / "epc_match_by_year.csv")
+    agree = pd.read_csv(out / "epc_match_agreement.csv").set_index("property_type")
+    base = pd.read_csv(out / "model_base_summary.csv").iloc[0]
+    geo = pd.read_csv(out / "geo_coverage.csv")
+    hpi = pd.read_csv(out / "hpi_comparison.csv")
+    pooled = pd.read_csv(out / "backtest_headline_pooled.csv")
+    results = pd.read_csv(out / "backtest_headline_results.csv")
+    ranges = pd.read_csv(out / "backtest_headline_ranges.csv")
+    tuned = pd.read_csv(out / "backtest_tuning_pooled.csv")
+    default = pd.read_csv(out / "backtest_tuning_default_pooled.csv")
+    trials = pd.read_csv(out / "tuning_trials.csv")
 
-    def r(model, window, group="England and Wales"):
-        q = res[(res["model"] == model) & (res["window"] == window) & (res["group"] == group)]
-        return q.iloc[0]
-
-    b1, lgb, sy = (
-        r("b1_area_median", "test"),
-        r("lightgbm", "test"),
-        r("lightgbm", "test", "South Yorkshire"),
+    v: dict[str, str] = {}
+    v["rows_read"] = _n(staging["rows_read"].sum())
+    v["eligible"] = _n(staging["eligible"].sum())
+    v["first_year"], v["last_year"] = str(staging["year"].min()), str(staging["year"].max())
+    v["excl_b"] = _n(excl["category B sale"])
+    v["excl_price"] = _n(excl["price below 10000"])
+    v["excl_postcode"] = _n(excl["no postcode"])
+    v["checks"] = str(len(checks))
+    v["certificates"] = _n(epc["certificates"].sum())
+    recent = match[match["year"] >= 2019]["certificate_before_sale_pct"]
+    v["match_recent"] = f"{recent.min():.0f}-{recent.max():.0f}%"
+    v["agree_flat"] = _pct(agree.loc["F", "type_agrees_pct"])
+    houses = agree.loc[["D", "S", "T"], "type_agrees_pct"]
+    v["agree_house"] = f"{houses.min():.1f}-{houses.max():.1f}%"
+    v["properties"] = _n(base["properties"])
+    v["geo_found"] = _pct(geo["postcode_found_pct"].min(), 2)
+    v["hpi_corr"] = f"{hpi['corr_12m_change'].min():.2f} to {hpi['corr_12m_change'].max():.2f}"
+    v["hpi_diff"] = (
+        f"{hpi['mean_abs_diff_12m_change_pts'].min():.1f} to "
+        f"{hpi['mean_abs_diff_12m_change_pts'].max():.1f}"
     )
-    c_te = cov[(cov["window"] == "test") & (cov["group"] == "England and Wales")].iloc[0]
-    c_va = cov[(cov["window"] == "validation") & (cov["group"] == "England and Wales")].iloc[0]
-    w = settings.windows
-    v = {
-        "fit_start": w["train"][0].strftime("%B %Y"),
-        "fit_end": w["validation"][1].strftime("%B %Y"),
-        "test_start": w["test"][0].strftime("%B %Y"),
-        "test_end": w["test"][1].strftime("%B %Y"),
-        "test_sales": f"{int(lgb['n']):,}",
-        "coverage": _pct(c_te["coverage_pct"]),
-        "coverage_val": _pct(c_va["coverage_pct"]),
-        "width": _pct(c_te["median_width_pct"]),
-        "min_area": str(settings.min_area_sales),
-        "abstain": _pct(
-            abst[(abst["window"] == "test") & (abst["min_area_sales"] == settings.min_area_sales)][
-                "abstain_pct"
-            ].iloc[0]
-        ),
-        "bias": _pct(lgb["median_signed_pct_error"]),
-        "val_lgb": _pct(r("lightgbm", "validation")["median_abs_pct_error"]),
-        "val_ridge": _pct(r("ridge", "validation")["median_abs_pct_error"]),
-        "val_b1": _pct(r("b1_area_median", "validation")["median_abs_pct_error"]),
-        "rows_read": f"{int(summ['rows_read'].sum()):,}",
-        "eligible": f"{int(summ['eligible'].sum()):,}",
-        "excl_b": f"{int(excl.get('category B sale', 0)):,}",
-        "excl_pc": f"{int(excl.get('no postcode', 0)):,}",
-        "excl_price": f"{int(excl.get(f'price below {settings.min_price}', 0)):,}",
-        "checks": str(len(checks)),
+
+    origins = sorted(results["origin"].unique())
+    v["origins"] = str(len(origins))
+    v["origin_first"], v["origin_last"] = origins[0][:7], origins[-1][:7]
+    for model in ("b1", "ridge", "lightgbm"):
+        r = _row(pooled, model=model, group="England and Wales")
+        v[f"{model}_mdape"] = _pct(r["median_abs_pct_error"])
+        v[f"{model}_w10"] = _pct(r["within_10_pct"])
+        v[f"{model}_w20"] = _pct(r["within_20_pct"])
+        v[f"{model}_bias"] = _pct(r["median_signed_pct_error"])
+        v["scored"] = _n(r["n"])
+    by_origin = results[
+        (results["model"] == "lightgbm") & (results["group"] == "England and Wales")
+    ]
+    v["lgb_best"] = _pct(by_origin["median_abs_pct_error"].min())
+    v["lgb_worst"] = _pct(by_origin["median_abs_pct_error"].max())
+    worst = by_origin.loc[by_origin["median_abs_pct_error"].idxmax(), "origin"]
+    v["lgb_worst_origin"] = worst[:7]
+    groups = {
+        "sy": "South Yorkshire",
+        "flat": "type: flat",
+        "new": "new build",
+        "unmatched": "EPC not matched",
+        "prev": "previous sale known",
     }
-    for prefix, row in (("b1", b1), ("lgb", lgb), ("sy", sy)):
-        v[f"{prefix}_mdape"] = _pct(row["median_abs_pct_error"])
-        v[f"{prefix}_w10"] = _pct(row["within_10_pct"])
-        v[f"{prefix}_w20"] = _pct(row["within_20_pct"])
-        v[f"{prefix}_mae"] = _gbp(row["mae"])
+    for key, group in groups.items():
+        r = _row(pooled, model="lightgbm", group=group)
+        v[f"{key}_mdape"] = _pct(r["median_abs_pct_error"])
+        v[f"{key}_w20"] = _pct(r["within_20_pct"])
+        v[f"{key}_n"] = _n(r["n"])
+    conf = _row(ranges, origin="all", range="conformal", group="England and Wales")
+    raw = _row(ranges, origin="all", range="quantile", group="England and Wales")
+    v["cover"] = _pct(conf["coverage_pct"])
+    v["cover_raw"] = _pct(raw["coverage_pct"])
+    v["cover_below"], v["cover_above"] = _pct(conf["below_pct"]), _pct(conf["above_pct"])
+    v["width"] = _pct(conf["median_width_pct"])
+    per_origin = ranges[
+        (ranges["origin"] != "all")
+        & (ranges["range"] == "conformal")
+        & (ranges["group"] == "England and Wales")
+    ]["coverage_pct"]
+    v["cover_min"], v["cover_max"] = _pct(per_origin.min()), _pct(per_origin.max())
+    v["tune_default"] = _pct(
+        _row(default, model="lightgbm", group="England and Wales")["median_abs_pct_error"], 2
+    )
+    v["tune_tuned"] = _pct(
+        _row(tuned, model="lightgbm", group="England and Wales")["median_abs_pct_error"], 2
+    )
+    v["trials"] = str(int((trials["state"] == "COMPLETE").sum()))
+    v["leaves"] = str(settings.model_params.get("num_leaves"))
+    v["trees"] = str(settings.model_params.get("n_estimators"))
+
+    final = out / "backtest_final_pooled.csv"
+    if final.exists():
+        f = _row(pd.read_csv(final), model="lightgbm", group="England and Wales")
+        fr = _row(
+            pd.read_csv(out / "backtest_final_ranges.csv"),
+            origin="all",
+            range="conformal",
+            group="England and Wales",
+        )
+        v["final"] = (
+            f"Scored once after everything above was fixed: sales from "
+            f"{settings.backtest.final:%B %Y} onwards ({_n(f['n'])} sales), median "
+            f"absolute error {_pct(f['median_abs_pct_error'])}, "
+            f"{_pct(f['within_20_pct'])} within 20%, range coverage "
+            f"{_pct(fr['coverage_pct'])}."
+        )
+    else:
+        v["final"] = "Not scored yet."
+    promo = out / "promotion.json"
+    if promo.exists():
+        p = json.loads(promo.read_text(encoding="utf-8"))
+        v["promotion"] = (
+            f"Bundle `{p['bundle']}` is registered version "
+            f"{p['registered_version']} and the current **{p['decision']}**."
+        )
+    else:
+        v["promotion"] = "No bundle registered yet."
+    mon = (
+        sorted((out / "monitoring").glob("*/report.json")) if (out / "monitoring").exists() else []
+    )
+    if mon:
+        m = json.loads(mon[-1].read_text(encoding="utf-8"))
+        v["monitoring"] = (
+            f"A bundle trained on data up to {m['origin'][:7]} scored "
+            f"{_n(m['scored_sales'])} later sales over {m['months']} months: "
+            f"median absolute error {_pct(m['median_abs_pct_error'])}, range "
+            f"coverage {_pct(m['range_coverage_pct'])}, status "
+            f"**{m['status']}**."
+        )
+    else:
+        v["monitoring"] = "No monitoring run yet."
     return v
 
 
-def render(settings: Settings) -> None:
-    v = values(settings)
-    meta = pd.read_json(settings.root / "models" / "current" / "metadata.json", typ="series")
-    v["fit_sales"] = f"{int(meta['fitting_sales']):,}"
-    template = (settings.root / "reports" / "templates" / "README.md.tmpl").read_text("utf-8")
-    text = Template(template).substitute(v)
-    (settings.root / "README.md").write_text(text, encoding="utf-8")
-    pd.DataFrame(sorted(v.items()), columns=["placeholder", "value"]).to_csv(
-        settings.outputs / "report_numbers.csv", index=False
+def render(settings: Settings) -> Path:
+    out = settings.outputs
+    images = settings.root / "docs" / "images"
+    chart_backtest(
+        pd.read_csv(out / "backtest_headline_results.csv"), images / "backtest_by_origin.png"
     )
+    chart_hpi(pd.read_csv(out / "hpi_comparison_monthly.csv"), images / "hpi_check.png")
+    template = (settings.root / "reports" / "templates" / "README.md.tmpl").read_text(
+        encoding="utf-8"
+    )
+    text = Template(template).substitute(values(settings))
+    target = settings.root / "README.md"
+    target.write_text(text, encoding="utf-8")
+    return target

@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -14,10 +17,38 @@ jobs:
           python-version: "3.13"
           cache: pip
       - name: Install
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[train,dev]"
       - name: Lint
         run: |
           ruff check .
           ruff format --check .
       - name: Tests
         run: pytest
+
+  image:
+    # Builds the service image around a bundle trained on simulated data and checks it answers.
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Train a bundle on simulated data
+        run: |
+          python -m pip install -e ".[train]"
+          python tests/simulated.py ci_build
+          mkdir -p models && cp -r ci_build/models/* models/
+      - name: Build image
+        run: docker build --build-arg BUNDLE="$(cat models/CHAMPION)" -t property-price-service:ci .
+      - name: Run and call the service
+        run: |
+          docker run -d --name svc -p 8000:8000 property-price-service:ci
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/ready
+          body='{"postcode": "S00 0AA", "property_type": "T", "floor_area": 80}'
+          out=$(curl -sf -X POST localhost:8000/estimate -H 'content-type: application/json' -d "$body")
+          echo "$out"
+          echo "$out" | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='ok' and d['range_low'] <= d['estimate'] <= d['range_high']"
+          docker logs svc | tail -5

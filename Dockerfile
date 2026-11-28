@@ -1,13 +1,27 @@
-# Service image. Train first (python -m property_price all) so models/current exists.
-FROM python:3.13-slim
-WORKDIR /app
+# Service image for one model bundle.
+# Build after `python -m property_price train` and `register`, passing the bundle folder name:
+#   docker build --build-arg BUNDLE=$(cat models/CHAMPION) -t property-price-service .
+FROM python:3.13-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-COPY pyproject.toml README.md ./
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 app
+WORKDIR /app
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY config ./config
-RUN pip install --no-cache-dir .
-COPY models/current ./models/current
-ENV PROPERTY_PRICE_ROOT=/app PROPERTY_PRICE_MODEL=/app/models/current
+RUN pip install .
+
+FROM base
+# Lets the same image run on AWS Lambda (the extension is ignored elsewhere).
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.0.1 /lambda-adapter /opt/extensions/lambda-adapter
+ENV AWS_LWA_PORT=8000 AWS_LWA_READINESS_CHECK_PATH=/health
+ARG BUNDLE
+RUN test -n "$BUNDLE" || (echo "pass --build-arg BUNDLE=<models folder name>" && exit 1)
+COPY models/${BUNDLE} /app/models/${BUNDLE}
+ENV PROPERTY_PRICE_ROOT=/app PROPERTY_PRICE_BUNDLE=/app/models/${BUNDLE}
+USER app
 EXPOSE 8000
-CMD ["uvicorn", "property_price.service:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+CMD ["uvicorn", "property_price.service:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000"]

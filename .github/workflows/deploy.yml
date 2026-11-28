@@ -1,0 +1,102 @@
+name: deploy
+
+# Builds the service image around the champion bundle in S3, pushes it to ECR, points the Lambda
+# function at it, and checks the live service. If the check fails, the previous image is restored.
+# Repository variables (Settings > Environments > production): AWS_REGION, AWS_DEPLOY_ROLE_ARN,
+# ARTIFACTS_BUCKET, ECR_REPOSITORY. No AWS keys are stored: credentials come from OpenID Connect.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: "Bundle version to deploy (empty: the champion named in s3://<bucket>/bundles/CHAMPION)"
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      FUNCTION: property-price-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Fetch the bundle
+        id: bundle
+        run: |
+          name="${{ inputs.bundle }}"
+          if [ -z "$name" ]; then
+            aws s3 cp "s3://${{ vars.ARTIFACTS_BUCKET }}/bundles/CHAMPION" CHAMPION
+            name="$(tr -d '[:space:]' < CHAMPION)"
+          fi
+          mkdir -p models
+          aws s3 cp "s3://${{ vars.ARTIFACTS_BUCKET }}/bundles/${name}.tar.gz" bundle.tar.gz
+          tar -xzf bundle.tar.gz -C models
+          test -f "models/${name}/metadata.json"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push the image
+        id: image
+        run: |
+          tag="${{ steps.bundle.outputs.name }}-${GITHUB_SHA::7}-r${GITHUB_RUN_NUMBER}"
+          uri="${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${tag}"
+          docker build --build-arg BUNDLE="${{ steps.bundle.outputs.name }}" -t "$uri" .
+          docker push "$uri"
+          echo "uri=${uri}" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the function exists
+        id: exists
+        run: |
+          if aws lambda get-function --function-name "$FUNCTION" > /dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            tag="${{ steps.image.outputs.uri }}"
+            echo "First deployment: run terraform apply with image_tag=${tag##*:}, then run this workflow again." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Update the function
+        id: update
+        if: steps.exists.outputs.found == 'true'
+        run: |
+          previous="$(aws lambda get-function --function-name "$FUNCTION" --query Code.ImageUri --output text)"
+          echo "previous=${previous}" >> "$GITHUB_OUTPUT"
+          aws lambda update-function-code --function-name "$FUNCTION" --image-uri "${{ steps.image.outputs.uri }}" > /dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+
+      - name: Check the live service
+        id: smoke
+        if: steps.exists.outputs.found == 'true'
+        run: |
+          url="$(aws lambda get-function-url-config --function-name "$FUNCTION" --query FunctionUrl --output text)"
+          for i in $(seq 1 10); do curl -sf "${url}health" && break; sleep 3; done
+          version="$(curl -sf "${url}ready" | python -c 'import json,sys; print(json.load(sys.stdin)["model_version"])')"
+          test "$version" = "${{ steps.bundle.outputs.name }}"
+          body='{"postcode": "S10 2TN", "property_type": "T"}'
+          curl -sf -X POST "${url}estimate" -H 'content-type: application/json' -d "$body" \
+            | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ok" and d["range_low"] <= d["estimate"] <= d["range_high"], d'
+          echo "Deployed ${version} at ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Roll back on failure
+        if: failure() && steps.update.outputs.previous != ''
+        run: |
+          aws lambda update-function-code --function-name "$FUNCTION" --image-uri "${{ steps.update.outputs.previous }}" > /dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+          echo "Rolled back to ${{ steps.update.outputs.previous }}" >> "$GITHUB_STEP_SUMMARY"

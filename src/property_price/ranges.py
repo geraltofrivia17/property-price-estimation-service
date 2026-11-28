@@ -71,12 +71,35 @@ def _quantile_model(alpha: float, n_jobs: int) -> lgb.LGBMRegressor:
     )
 
 
-def fit_predict(frame: Frame, n_jobs: int = -1) -> Ranges:
-    fit, score, features = frame.fit, frame.score, frame.features
+@dataclass
+class RangeModel:
+    low_model: lgb.LGBMRegressor
+    high_model: lgb.LGBMRegressor
+    adjustment: dict[str, float]  # log-scale widening by property type, and "all"
+    calibration_sales: int
+
+    def predict(self, rows: pd.DataFrame, features: list[str], index_now: np.ndarray):
+        """(low, high, raw_low, raw_high) prices for `rows`."""
+        pooled = self.adjustment["all"]
+        widen = np.array(
+            [self.adjustment.get(t, pooled) for t in rows["property_type"].astype(str)]
+        )
+        lo, hi = self.low_model.predict(rows[features]), self.high_model.predict(rows[features])
+        hi = np.maximum(hi, lo)  # quantile models can cross
+        return (
+            np.exp(lo - widen + index_now),
+            np.exp(hi + widen + index_now),
+            np.exp(lo + index_now),
+            np.exp(hi + index_now),
+        )
+
+
+def fit(frame: Frame, n_jobs: int = -1) -> RangeModel:
+    fit_rows, features = frame.fit, frame.features
     k = frame.origin.year * 12 + frame.origin.month - 1 - CALIBRATION_MONTHS
     cal_start = pd.Timestamp(k // 12, k % 12 + 1, 1)
-    proper = fit[fit["sale_date"] < cal_start]
-    cal = fit[fit["sale_date"] >= cal_start]
+    proper = fit_rows[fit_rows["sale_date"] < cal_start]
+    cal = fit_rows[fit_rows["sale_date"] >= cal_start]
     if len(proper) == 0 or len(cal) == 0:
         raise ValueError("not enough fitting sales to split for calibration")
     alpha = (1 - COVERAGE) / 2
@@ -95,20 +118,15 @@ def fit_predict(frame: Frame, n_jobs: int = -1) -> Ranges:
     for t in sorted(set(cal_type)):
         part = conformity[cal_type == t]
         adjustment[t] = conformal_quantile(part) if len(part) >= MIN_GROUP else pooled
-    score_type = score["property_type"].astype(str).to_numpy()
-    widen = np.array([adjustment.get(t, pooled) for t in score_type])
+    return RangeModel(low_model, high_model, adjustment, len(cal))
 
-    index_now = score["index_now"].to_numpy()
-    lo, hi = low_model.predict(score[features]), high_model.predict(score[features])
-    hi = np.maximum(hi, lo)  # quantile models can cross
-    return Ranges(
-        low=np.exp(lo - widen + index_now),
-        high=np.exp(hi + widen + index_now),
-        raw_low=np.exp(lo + index_now),
-        raw_high=np.exp(hi + index_now),
-        adjustment=adjustment,
-        calibration_sales=len(cal),
+
+def fit_predict(frame: Frame, n_jobs: int = -1) -> Ranges:
+    model = fit(frame, n_jobs)
+    low, high, raw_low, raw_high = model.predict(
+        frame.score, frame.features, frame.score["index_now"].to_numpy()
     )
+    return Ranges(low, high, raw_low, raw_high, model.adjustment, model.calibration_sales)
 
 
 def range_measures(actual, low, high, point) -> dict[str, float]:

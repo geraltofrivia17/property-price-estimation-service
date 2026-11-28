@@ -1,5 +1,5 @@
-file,url,bytes,sha256,downloaded_utc
-pp-2023.csv,https://price-paid-data.publicdata.landregistry.gov.uk/pp-2023.csv,150416177,7f3bf185480e77347a1b9184ce98457913b74d6b24117030b2389e15e4191272,2026-11-22T15:21:18Z
-pp-2024.csv,https://price-paid-data.publicdata.landregistry.gov.uk/pp-2024.csv,162559048,340547fc31fd1635cf41db7f9ddcaf3c4f6b57d43393597cee42f4e7f45454b9,2026-11-22T15:21:22Z
-pp-2025.csv,https://price-paid-data.publicdata.landregistry.gov.uk/pp-2025.csv,172845579,efa08621a077079f59ac3de66cdb7688323310148c451dac0d0f1d72489f9749,2026-11-22T15:21:26Z
-pp-2026.csv,https://price-paid-data.publicdata.landregistry.gov.uk/pp-2026.csv,79620686,568aa30f85cffad4582193d84d68d9491b97913c80c905e0d7b681ce32d04d71,2026-11-22T15:21:28Z
+file,source,bytes,sha256,retrieved
+pp-complete.csv,https://price-paid-data.publicdata.landregistry.gov.uk/pp-complete.csv,5541566049,96f93c64e676dcc1afffb86893616ee0d994cb774915b0b1a754ee7e6d1bc56a,2026-11-26T14:09:08Z
+domestic-csv.zip,https://get-energy-performance-data.communities.gov.uk/,8317784039,66e0f37f665b070d1ebc9326f0e2304e75829a0bfdbd7ca5b2d9337b2c058494,2026-11-27
+ONSPD_AUG_2026.zip,https://www.arcgis.com/sharing/rest/content/items/9e5a92a3cfb14dc7ad43d6ea7a7b8c7f/data,253928895,ab51f1e82bd5beeb1089c3732ea6e11d62eb5693d619e2c4f4dd8c4baaa69293,2026-11-27T10:39:09Z
+UK-HPI-full-file.csv,https://publicdata.landregistry.gov.uk/market-trend-data/house-price-index-data/UK-HPI-full-file-2026-09.csv,35237659,bce65a8a366038b1568affc7f94819e491d31a5faeebf280941d6cbb5ddf2dc9,2026-11-27

@@ -1,0 +1,80 @@
+# Runbook
+
+Commands run from the repository folder with the project environment active
+(`.venv\Scripts\Activate.ps1` on Windows). Heavy steps need about 16 GB of RAM.
+
+## Monthly refresh
+
+HM Land Registry updates the Price Paid complete file around the 20th working day of each month.
+
+| Step | Command | Output |
+|---|---|---|
+| 1. Download | `python -m property_price download --force` | `data/raw/pp-complete.csv`, SHA-256 in `outputs/data_manifest.csv` |
+| 2. Stage and check | `python -m property_price build` | stops if any data check fails |
+| 3. Certificates (when a new EPC release is out) | `python -m property_price epc` then `match` | `outputs/epc_profile.csv`, `outputs/epc_match_by_year.csv` |
+| 4. Postcodes (quarterly ONSPD release) | `python -m property_price geo` | `outputs/geo_coverage.csv` |
+| 5. Modelling table | `python -m property_price base` | `data/warehouse/model_base.parquet` |
+| 6. Monitor the current champion | `python -m property_price monitor --bundle models/<champion>` | `outputs/monitoring/<champion>/` |
+| 7. Train | `python -m property_price train` | `models/<version>/` |
+| 8. Register and gate | `python -m property_price register` | `outputs/promotion.json`; `models/CHAMPION` updated only if the gate passes |
+| 9. Package | `python -m property_price package` | `models/<version>.tar.gz` |
+| 10. Upload | see below | bundle in S3 |
+| 11. Deploy | GitHub > Actions > deploy > Run workflow | live service on the new bundle |
+
+The backtest (`backtest --stage headline`) is rerun only when the model settings or features
+change; `register` refuses a bundle whose settings differ from the backtested ones.
+
+Upload (AWS CLI signed in with `aws sso login`):
+
+```powershell
+$v = (Get-Content models\CHAMPION).Trim()
+aws s3 cp "models\$v.tar.gz" "s3://<artifacts bucket>/bundles/$v.tar.gz"
+aws s3 cp models\CHAMPION "s3://<artifacts bucket>/bundles/CHAMPION"
+```
+
+## Monitoring status
+
+`monitor` writes `report.json` with a status:
+
+- **ok**: nothing to do.
+- **watch**: an input or the prediction has drifted (PSI 0.1 to 0.25) in a month with enough
+  sales. Check `drift.csv` for which one; retrain at the next monthly refresh.
+- **alert**: error is more than 3 points above the headline backtest, range coverage is below
+  72%, or PSI is above 0.25. Retrain now; if the new bundle fails the gate, investigate before
+  deploying (a data change upstream is the usual cause).
+
+Months with fewer than 2,000 sales are reported but not judged: the latest months are still
+being registered.
+
+## Rollback
+
+The deploy workflow restores the previous image automatically if its live check fails. To roll
+back by hand to any earlier image:
+
+```powershell
+aws lambda update-function-code --function-name property-price-service --image-uri <ECR uri:tag>
+```
+
+ECR keeps the last five images. Older bundles stay in S3 (versioned, 30 days for overwritten
+objects) and in the MLflow registry.
+
+## First-time AWS setup
+
+1. Create the AWS account and an IAM Identity Center user with administrator access; sign in
+   with `aws configure sso`.
+2. `cd infra/terraform`, copy `terraform.tfvars.example` to `terraform.tfvars` and set
+   `alert_email`.
+3. `terraform init` and `terraform apply`. This creates the ECR repository, the artifacts bucket,
+   the GitHub deploy role, the budget and the alert topic. Confirm the subscription email.
+4. In GitHub, create the environment `production` with variables `AWS_REGION`,
+   `AWS_DEPLOY_ROLE_ARN`, `ARTIFACTS_BUCKET` and `ECR_REPOSITORY` from the Terraform outputs.
+5. Upload the champion bundle (above) and run the deploy workflow. The first run pushes the image
+   and reports its tag.
+6. `terraform apply -var image_tag=<tag>` creates the function, its URL and the alarms.
+7. Run the deploy workflow again; it checks the live service.
+
+## Costs
+
+The service runs on Lambda with a function URL; images are in ECR and bundles in S3. The budget
+in `infra/terraform/alerts.tf` emails at 80% of actual and 100% of forecast monthly spend.
+`terraform destroy` removes everything (empty the bucket and the repository first).

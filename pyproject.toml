@@ -4,25 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "property-price"
-version = "0.1.0"
+version = "2.0.0"
 description = "Property price estimation for England and Wales from HM Land Registry Price Paid Data"
 authors = [{ name = "Munesh Kumar" }]
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
+  # Enough to serve a model bundle.
   "duckdb==2.0.1",
   "numpy==2.5.5",
   "pandas==3.1.1",
-  "mlflow==3.18.0",
-  "lightgbm==4.7.0",
-  "scikit-learn==1.9.1",
   "pyarrow==26.0.1",
+  "lightgbm==4.7.0",
+  "scipy==1.18.1",
   "fastapi==0.165.0",
   "uvicorn==0.54.0",
-  "optuna==5.1.0",
 ]
 
 [project.optional-dependencies]
+# Data pipeline, backtests, tuning and the model registry.
+train = ["mlflow==3.18.0", "scikit-learn==1.9.1", "optuna==5.1.0", "matplotlib==3.11.2"]
 dev = ["pytest==9.2.0", "ruff==0.17.6", "httpx==0.28.1"]
 
 [tool.setuptools.packages.find]
