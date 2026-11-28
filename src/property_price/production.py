@@ -16,8 +16,10 @@ one code path. Lookups are DuckDB queries on the bundle file, which keeps memory
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -206,6 +208,7 @@ class Predictor:
             raise ValueError("bundle format not supported by this version of the code")
         # Seconds taken by each part of the load, logged by the service (cold starts on Lambda).
         self.load_seconds: dict[str, float] = {}
+        self._pool: ThreadPoolExecutor | None = None
         t = time.perf_counter()
         for name in ("point", "q_low", "q_high"):
             setattr(self, name, lgb.Booster(model_file=str(self.bundle / f"{name}.txt")))
@@ -226,6 +229,32 @@ class Predictor:
             )
             self.chains.append((chain, c["target"], prior_value))
         self._timed("lookup", t)
+
+    def contributions(self, x: pd.DataFrame) -> np.ndarray:
+        """SHAP contributions of the point model (one column per feature, then the expected
+        value), in log price. TreeSHAP values add up over trees, so the trees are split into
+        chunks that are explained in parallel threads (LightGBM releases the GIL) and summed.
+        For one row this is the slow part of an estimate; the result equals the whole-model
+        `predict(pred_contrib=True)` up to floating-point rounding."""
+        workers = int(os.environ.get("PROPERTY_PRICE_EXPLAIN_THREADS", os.cpu_count() or 1))
+        n = self.point.current_iteration()
+        if workers <= 1 or n < 2 * workers:
+            return self.point.predict(x, pred_contrib=True)
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(workers, thread_name_prefix="contrib")
+        edges = np.linspace(0, n, workers + 1).astype(int)
+
+        def part(start: int, stop: int) -> np.ndarray:
+            return self.point.predict(
+                x,
+                pred_contrib=True,
+                start_iteration=start,
+                num_iteration=stop - start,
+                num_threads=1,
+            )
+
+        parts = self._pool.map(part, edges[:-1], edges[1:])
+        return np.sum(list(parts), axis=0)
 
     def _timed(self, part: str, since: float) -> float:
         now = time.perf_counter()
@@ -357,7 +386,7 @@ class Predictor:
             raise Declined("no sales in this postcode area in the last five years")
         out = self.predict(row).iloc[0]
         now = self.index.value(row["region_key"].astype(str), np.array([self.index.last_month]))
-        contrib = self.point.predict(row[self.features], pred_contrib=True)[0]
+        contrib = self.contributions(row[self.features])[0]
         effects: dict[str, float] = {}
         for name, value in zip(self.features, contrib[:-1], strict=True):
             effects[feature_group(name)] = effects.get(feature_group(name), 0.0) + float(value)

@@ -64,18 +64,34 @@ resource "aws_cloudwatch_metric_alarm" "throttles" {
   alarm_actions       = [aws_sns_topic.alerts.arn]
 }
 
+# Estimate latency from the service's own log line (bundle loading on a cold start is logged
+# separately), so the alarm measures answers to users rather than Lambda start-up.
+resource "aws_cloudwatch_log_metric_filter" "estimate_latency" {
+  count          = length(aws_lambda_function.service)
+  name           = "${var.project}-estimate-latency"
+  log_group_name = aws_cloudwatch_log_group.service.name
+  pattern        = "{ $.event = \"estimate\" }"
+  metric_transformation {
+    name      = "EstimateLatency"
+    namespace = "PropertyPrice"
+    value     = "$.latency_ms"
+    unit      = "Milliseconds"
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "slow" {
   count               = length(aws_lambda_function.service)
   alarm_name          = "${var.project}-service-slow"
-  alarm_description   = "95th percentile duration above 2 seconds for 15 minutes"
-  namespace           = "AWS/Lambda"
-  metric_name         = "Duration"
-  dimensions          = { FunctionName = aws_lambda_function.service[0].function_name }
+  alarm_description   = "95th percentile estimate latency above 2 seconds in three 5-minute periods"
+  namespace           = "PropertyPrice"
+  metric_name         = "EstimateLatency"
   extended_statistic  = "p95"
   period              = 300
   evaluation_periods  = 3
+  datapoints_to_alarm = 3
   threshold           = 2000
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
+  depends_on          = [aws_cloudwatch_log_metric_filter.estimate_latency]
 }

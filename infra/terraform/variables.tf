@@ -50,9 +50,9 @@ variable "monthly_budget_usd" {
 }
 
 variable "memory_mb" {
-  description = "Lambda memory (CPU scales with it)"
+  description = "Lambda memory; vCPUs scale with it and the explanation runs over all of them. New accounts are capped at 3008 MB; up to 10240 MB once AWS lifts the cap"
   type        = number
-  default     = 2048
+  default     = 3008
 }
 
 variable "timeout_s" {

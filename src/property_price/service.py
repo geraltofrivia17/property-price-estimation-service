@@ -184,12 +184,13 @@ def create_app(bundle: Path | None = None) -> FastAPI:
 
     @app.post("/estimate", response_model=EstimateResponse)
     def estimate(req: EstimateRequest, request: Request):
+        model = predictor()  # the first request in an instance loads the bundle (logged apart)
         t0 = time.perf_counter()
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
         pc = normalise_postcode(req.postcode)
         outward = pc.split(" ")[0] if pc else None
         try:
-            out = predictor().estimate(req.model_dump())
+            out = model.estimate(req.model_dump())
             resp = EstimateResponse(
                 status="ok",
                 estimate=_round(out["estimate"]),
