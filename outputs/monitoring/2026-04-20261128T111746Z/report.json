@@ -6,7 +6,7 @@
   "median_abs_pct_error": 7.272369222171483,
   "within_20_pct": 86.8149487297997,
   "range_coverage_pct": 79.24691908429418,
-  "headline_median_abs_pct_error": null,
+  "headline_median_abs_pct_error": 7.714,
   "status": "alert",
   "alerts": [
     "2026-08: psi_new_build 0.29",

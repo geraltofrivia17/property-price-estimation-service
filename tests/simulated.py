@@ -89,7 +89,7 @@ def simulated_postcodes(warehouse: Path, base: Path) -> Path:
             "northing",
         ]
     ].copy()
-    geo["lat"], geo["lon"], geo["terminated"] = 53.4, -1.5, False
+    geo["lat"], geo["lon"], geo["terminated"] = 53.4, -1.5, None  # as in ONSPD: null if live
     extra = geo.iloc[[0]].assign(postcode="ZZ9 9ZZ", local_authority="D0")  # no sales
     out = warehouse / "postcodes.parquet"
     pd.concat([geo, extra]).to_parquet(out)

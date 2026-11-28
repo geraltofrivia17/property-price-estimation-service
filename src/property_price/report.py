@@ -251,13 +251,25 @@ def values(settings: Settings) -> dict[str, str]:
     )
     if mon:
         m = json.loads(mon[-1].read_text(encoding="utf-8"))
-        v["monitoring"] = (
+        text = (
             f"A bundle trained on data up to {m['origin'][:7]} scored "
-            f"{_n(m['scored_sales'])} later sales over {m['months']} months: "
-            f"median absolute error {_pct(m['median_abs_pct_error'])}, range "
-            f"coverage {_pct(m['range_coverage_pct'])}, status "
-            f"**{m['status']}**."
+            f"{_n(m['scored_sales'])} later sales over {m['months']} months: median absolute "
+            f"error {_pct(m['median_abs_pct_error'])}, range coverage "
+            f"{_pct(m['range_coverage_pct'])}, status **{m['status']}**."
         )
+        perf = pd.read_csv(mon[-1].parent / "performance.csv")
+        months = perf[perf["month"] != "all"]
+        flagged = m["alerts"] + m["watch"]
+        if flagged and all("psi_new_build" in a for a in flagged) and "new_build_pct" in perf:
+            first, last = months.iloc[0], months.iloc[-1]
+            text += (
+                f" Every flag is the share of new builds among registered sales "
+                f"({first['new_build_pct']:.1f}% in {first['month']}, "
+                f"{last['new_build_pct']:.1f}% in {last['month']}): new builds are registered "
+                f"later than other sales, so the newest months under-count them. Error and "
+                f"coverage stayed on target, so it reflects data timing, not model decay."
+            )
+        v["monitoring"] = text
     else:
         v["monitoring"] = "No monitoring run yet."
     return v

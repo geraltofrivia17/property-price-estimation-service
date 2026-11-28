@@ -362,9 +362,8 @@ class Predictor:
             },
             "baseline": float(np.exp(contrib[-1] + now[0])),
             "sector_sales": int(round(float(np.expm1(row["n_all_sector"].iloc[0])))),
-            "postcode_terminated": bool(row["terminated"].iloc[0])
-            if "terminated" in row
-            else False,
+            # ONSPD gives a termination month for retired postcodes, otherwise null.
+            "postcode_terminated": bool(pd.notna(row["terminated"].iloc[0])),
             "price_level_month": _month_label(self.index.last_month),
             "model_version": self.meta["version"],
         }

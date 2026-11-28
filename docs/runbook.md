@@ -46,6 +46,11 @@ aws s3 cp models\CHAMPION "s3://<artifacts bucket>/bundles/CHAMPION"
 Months with fewer than 2,000 sales are reported but not judged: the latest months are still
 being registered.
 
+New builds are registered later than other sales, so the newest months contain almost none
+(`new_build_pct` in `performance.csv`) and `psi_new_build` rises even when nothing has changed in
+the market. When that is the only flag and error and coverage are on target, record it and take
+no action.
+
 ## Rollback
 
 The deploy workflow restores the previous image automatically if its live check fails. To roll

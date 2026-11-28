@@ -21,8 +21,8 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 - **Groups (LightGBM):** South Yorkshire 8.5% (149,057 sales); flats 9.1%; new builds 5.8%; sales with a previous sale of the same property 7.2%; sales with no matched energy certificate 16.0% (308,181 sales). Full tables: [outputs/backtest_headline_pooled.csv](outputs/backtest_headline_pooled.csv), by origin and region in [outputs/backtest_headline_results.csv](outputs/backtest_headline_results.csv).
 - **Model settings** were chosen with Optuna (16 trials) on a tuning origin before the headline period, never on the results above: median absolute error on the tuning origins 8.34% with the starting settings, 8.20% tuned (927 leaves, 3995 trees).
 - **Final check:** Scored once after everything above was fixed: sales from January 2026 onwards (282,630 sales), median absolute error 7.5%, 85.5% within 20%, range coverage 79.1%.
-- **Model registry:** No bundle registered yet.
-- **Monitoring:** A bundle trained on data up to 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**.
+- **Model registry:** Bundle `2026-10-20261128T110418Z` is registered version 1 and the current **champion**.
+- **Monitoring:** A bundle trained on data up to 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
 
 ## How it works
 

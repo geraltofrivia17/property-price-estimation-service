@@ -62,7 +62,7 @@ def smoke_test(bundle: Path) -> list[str]:
     p = Predictor(bundle)
     sample = p.con.execute("""
         SELECT region, min(postcode) AS postcode FROM postcodes
-        WHERE NOT coalesce(terminated, false) AND district IS NOT NULL
+        WHERE terminated IS NULL AND district IS NOT NULL
         GROUP BY region ORDER BY region""").df()
     problems = []
     for pc in sample["postcode"]:

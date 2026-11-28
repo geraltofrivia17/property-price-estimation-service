@@ -1,0 +1,18 @@
+{
+  "bundle": "2026-10-20261128T110418Z",
+  "registered_version": 1,
+  "decision": "champion",
+  "reasons": [],
+  "candidate": {
+    "origins": 16,
+    "scored_sales": 6763460,
+    "median_abs_pct_error": 7.714,
+    "within_10_pct": 60.321,
+    "within_20_pct": 85.097,
+    "b1_median_abs_pct_error": 18.284,
+    "range_coverage_pct": 79.045,
+    "range_median_width_pct": 31.994
+  },
+  "previous_champion": null,
+  "previous_champion_version": null
+}

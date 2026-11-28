@@ -101,6 +101,14 @@ def run(settings: Settings, bundle: Path, base_path: Path | None = None) -> dict
     )
 
     headline = p.meta.get("headline_backtest") or {}
+    if not headline and p.meta.get("model_settings") == settings.model_source:
+        # An unregistered bundle: compare with the headline backtest of the same settings.
+        from property_price.registry import headline_summary
+
+        try:
+            headline = headline_summary(settings)
+        except (FileNotFoundError, ValueError):
+            headline = {}
     ref = p.meta.get("drift_reference")
     month = feats["sale_date"].dt.strftime("%Y-%m")
     perf_rows, drift_rows = [], []
@@ -120,6 +128,7 @@ def run(settings: Settings, bundle: Path, base_path: Path | None = None) -> dict
                 **e,
                 "range_coverage_pct": r["coverage_pct"],
                 "range_median_width_pct": r["median_width_pct"],
+                "new_build_pct": float(100 * feats["new_build"].to_numpy()[mask].mean()),
             }
         )
         if ref:

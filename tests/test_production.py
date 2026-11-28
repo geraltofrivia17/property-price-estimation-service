@@ -68,6 +68,8 @@ def test_postcode_lookup_fills_district_from_local_authority(bundle):
     p = production.Predictor(path)
     g = p.postcode("ZZ9 9ZZ")
     assert g["district"] == "D0" and g["outward"] == "ZZ9" and g["sector"] == "ZZ9 9"
+    pc = pd.read_parquet(base)["postcode"].iloc[0]
+    assert p.estimate({"postcode": pc, "property_type": "T"})["postcode_terminated"] is False
 
 
 def test_served_area_features_equal_the_training_tables(bundle):
