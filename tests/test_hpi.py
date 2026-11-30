@@ -42,6 +42,14 @@ def test_cutoff_excludes_later_pairs_and_lookup_holds_last_value():
     assert v[0] == v[1]  # months after the cut-off use the last estimated month
 
 
+def test_lookup_falls_back_to_the_national_mean_for_a_missing_region_month():
+    table = pd.DataFrame(
+        {"region_key": ["A", "A", "B"], "month": [0, 1, 0], "log_index": [0.0, 0.1, 0.3]}
+    )
+    v = hpi.Index(table).value(["A", "B", "Z"], [1, 1, 0])
+    np.testing.assert_allclose(v, [0.1, 0.1, 0.15])  # B has no month 1; Z is unknown
+
+
 def test_short_gaps_new_build_firsts_and_extremes_are_dropped():
     sales = pd.DataFrame(
         {

@@ -54,6 +54,28 @@ def test_fetch_rejects_a_package_without_metadata(tmp_path):
         bundle_store.fetch("bucket", "2026-10-y", tmp_path / "tmp", client=FakeS3(tmp_path))
 
 
+def test_an_interrupted_unpack_is_not_mistaken_for_a_bundle(tmp_path, monkeypatch):
+    _pack(tmp_path, "2026-10-z")
+    s3 = FakeS3(tmp_path)
+    dest = tmp_path / "tmp"
+    real_extract = tarfile.TarFile.extractall
+
+    def stops_part_way(self, path=".", members=None, *, numeric_owner=False, filter=None):
+        for member in self:
+            self.extract(member, path, filter=filter)
+            if member.name.endswith("metadata.json"):
+                raise OSError("stopped")
+
+    monkeypatch.setattr(tarfile.TarFile, "extractall", stops_part_way)
+    with pytest.raises(OSError):
+        bundle_store.fetch("bucket", "2026-10-z", dest, client=s3)
+    assert not (dest / "2026-10-z").exists()
+    assert [p.name for p in dest.iterdir()] == []  # the private work folder is removed
+    monkeypatch.setattr(tarfile.TarFile, "extractall", real_extract)
+    path, seconds = bundle_store.fetch("bucket", "2026-10-z", dest, client=s3)
+    assert (path / "point.txt").exists() and len(s3.downloads) == 2
+
+
 def test_service_takes_the_bundle_from_s3_when_configured(tmp_path, monkeypatch):
     calls = []
 

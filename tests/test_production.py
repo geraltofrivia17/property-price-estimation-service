@@ -64,6 +64,27 @@ def test_predictor_matches_area_and_declines(bundle):
                 "previous_sale_date": date(2030, 1, 1),
             }
         )
+    for incomplete in ({"previous_price": 100000}, {"previous_sale_date": date(2020, 1, 1)}):
+        with pytest.raises(production.Declined, match="both"):
+            p.estimate({"postcode": pc, "property_type": "T", **incomplete})
+    with pytest.raises(production.Declined, match="1995"):
+        p.estimate(
+            {
+                "postcode": pc,
+                "property_type": "T",
+                "previous_price": 30000,
+                "previous_sale_date": date(1994, 12, 31),
+            }
+        )
+    earliest = p.frame(
+        {
+            "postcode": pc,
+            "property_type": "T",
+            "previous_price": 30000,
+            "previous_sale_date": date(1995, 1, 1),
+        }
+    )
+    assert np.isfinite(earliest["prev_real"].iloc[0]) and earliest["n_prev_sales"].iloc[0] == 1
 
 
 def test_postcode_lookup_fills_district_from_local_authority(bundle):
@@ -151,6 +172,26 @@ def test_monitoring_scores_sales_after_the_origin(project):  # noqa: F811
     assert report["median_abs_pct_error"] < 30
     assert {"psi_log_floor_area", "psi_prediction", "psi_property_type"} <= set(drift.columns)
     assert report["status"] in {"ok", "watch", "alert"}
+
+
+def test_first_split_explanation_on_a_newly_loaded_model_is_right(monkeypatch):
+    """On a newly loaded booster, the first parallel explanation used to come out wrong (on
+    Lambda: "a baseline of £0" on each new instance). A model of this size showed it in most
+    first calls."""
+    import lightgbm as lgb
+
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(20000, 10))
+    y = x[:, 0] + np.sin(3 * x[:, 1]) + rng.normal(size=20000) + 12
+    params = {"objective": "regression_l1", "num_leaves": 127, "verbose": -1}
+    text = lgb.train(params, lgb.Dataset(x, y), num_boost_round=400).model_to_string()
+    row = x[:1]
+    whole = lgb.Booster(model_str=text).predict(row, pred_contrib=True)
+    monkeypatch.setenv("PROPERTY_PRICE_EXPLAIN_THREADS", "2")
+    for _ in range(10):
+        p = production.Predictor.__new__(production.Predictor)
+        p.point, p._pool = lgb.Booster(model_str=text), None  # as on a new Lambda instance
+        np.testing.assert_allclose(p.contributions(row), whole, rtol=0, atol=1e-9)
 
 
 def test_contributions_split_over_trees_equal_the_whole_model(bundle, monkeypatch):

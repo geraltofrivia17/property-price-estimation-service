@@ -48,6 +48,45 @@ def test_declines_and_validation(client):
     assert 'estimate_requests_total{status="declined"} 1' in c.get("/metrics").text
 
 
+def test_invalid_numbers_and_long_inputs_are_rejected_not_errors(client):
+    c, pc = client
+    nan = b'{"postcode": "S1 1AA", "property_type": "T", "floor_area": NaN}'
+    r = c.post("/estimate", content=nan, headers={"content-type": "application/json"})
+    assert r.status_code == 422 and "input" not in r.json()["detail"][0]
+    long = {"postcode": "S" * 100000, "property_type": "T"}
+    assert c.post("/estimate", json=long).status_code == 422
+    early = {
+        "postcode": pc,
+        "property_type": "T",
+        "previous_price": 30000,
+        "previous_sale_date": "1990-06-01",
+    }
+    d = c.post("/estimate", json=early).json()
+    assert d["status"] == "declined" and "1995" in d["reason"]
+
+
+def test_retired_postcode_is_flagged_in_the_response(bundle, tmp_path):  # noqa: F811
+    import shutil
+
+    import duckdb
+
+    settings, base, path = bundle
+    pc = pd.read_parquet(base)["postcode"].iloc[0]
+    live = TestClient(create_app(path)).post(
+        "/estimate", json={"postcode": pc, "property_type": "T"}
+    )
+    assert live.json()["postcode_terminated"] is False
+    retired = shutil.copytree(path, tmp_path / path.name)
+    con = duckdb.connect(str(retired / "lookup.duckdb"))
+    con.execute("DROP INDEX postcodes_pk")
+    con.execute("ALTER TABLE postcodes ALTER terminated TYPE VARCHAR")
+    con.execute("UPDATE postcodes SET terminated = '201503' WHERE postcode = ?", [pc])
+    con.close()
+    c = TestClient(create_app(retired))
+    d = c.post("/estimate", json={"postcode": pc, "property_type": "T"}).json()
+    assert d["status"] == "ok" and d["postcode_terminated"] is True
+
+
 def test_champion_marker_and_environment(tmp_path, monkeypatch):
     monkeypatch.delenv("PROPERTY_PRICE_BUNDLE", raising=False)
     (tmp_path / "models").mkdir()

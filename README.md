@@ -16,7 +16,7 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 | Ridge regression, same features as LightGBM | 10.5% | 47.9% | 76.9% | -0.8% |
 | **LightGBM** | **7.7%** | **60.3%** | **85.1%** | -0.5% |
 
-![Backtest error by origin](docs/images/backtest_by_origin.png)
+![Line chart of median absolute error at each backtest origin from 2018 to 2025: LightGBM is lowest throughout, ridge regression next and the area median highest, and all three lines stay nearly flat](docs/images/backtest_by_origin.png)
 
 - **Across time:** LightGBM's error ranged from 7.4% to 8.2% by origin (worst: 2022-01).
 - **80% price range:** 79.0% of sales fell inside it (9.9% below, 11.1% above; 77.4% to 80.2% by origin); median width 32.0% of the estimate. Raw LightGBM quantile models covered 76.2%; conformal calibration over time (CQR) closes the gap.
@@ -54,6 +54,8 @@ flowchart LR
 - **The property:** floor area, rooms, age band, built form, energy rating and floor level from the latest certificate lodged on or before the sale; the previous sale of the same property in real terms.
 - **One feature path:** the service builds features with the same functions as the backtest; a test checks that served area features equal the training tables.
 
+![Three panels, London, Yorkshire and The Humber, and Wales, each plotting the 12-month price change from this project's repeat-sales index and from the official UK House Price Index since 1996; the two lines follow each other closely through the 2008-09 fall and the 2021 rise](docs/images/hpi_check.png)
+
 ## Data
 
 | Source | Use | Measured |
@@ -72,7 +74,7 @@ POST /estimate
 {"postcode": "S10 2TN", "property_type": "T", "tenure": "freehold", "floor_area": 92, "energy_rating": "D"}
 ```
 
-Returns the estimate, an 80% range, the effect of each group of inputs against a baseline (a multiplicative breakdown from LightGBM's SHAP values), the number of sales in the postcode sector and the model version; or a reasoned refusal (unknown postcode, no local sales). Also `/health`, `/ready`, `/model-info`, `/metrics` (Prometheus text) and a web form at `/`. Requests are logged as JSON lines with the outward postcode only.
+Returns the estimate, an 80% range, the effect of each group of inputs against a baseline (a multiplicative breakdown from LightGBM's SHAP values), the number of sales in the postcode sector, whether the postcode has been retired, and the model version; or a reasoned refusal (unknown postcode, no local sales, or a previous sale that is incomplete, before 1995 or after the model's data ends). Also `/health`, `/ready`, `/model-info`, `/metrics` (Prometheus text) and a web form at `/`. Requests are logged as JSON lines with the outward postcode only.
 
 ## MLOps
 

@@ -7,7 +7,9 @@ in S3 is in the same region, and the files are then read from local disk.
 
 from __future__ import annotations
 
+import shutil
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -24,14 +26,25 @@ def fetch(bucket: str, version: str, dest: Path, client=None) -> tuple[Path, dic
 
         client = boto3.client("s3")
     dest.mkdir(parents=True, exist_ok=True)
-    packed = dest / f"{version}.tar.gz"
-    t0 = time.perf_counter()
-    client.download_file(bucket, f"bundles/{version}.tar.gz", str(packed))
-    t1 = time.perf_counter()
-    with tarfile.open(packed, "r:gz") as tar:
-        tar.extractall(dest, filter="data")
-    packed.unlink()
-    t2 = time.perf_counter()
-    if not (target / "metadata.json").exists():
-        raise FileNotFoundError(f"bundles/{version}.tar.gz did not contain {version}/metadata.json")
+    # Download and unpack into a private folder, then move the finished bundle into place in one
+    # step, so an instance stopped part-way (for example by a timeout) never leaves a folder that
+    # looks complete.
+    work = Path(tempfile.mkdtemp(prefix=f".{version}.", dir=dest))
+    try:
+        packed = work / f"{version}.tar.gz"
+        t0 = time.perf_counter()
+        client.download_file(bucket, f"bundles/{version}.tar.gz", str(packed))
+        t1 = time.perf_counter()
+        with tarfile.open(packed, "r:gz") as tar:
+            tar.extractall(work, filter="data")
+        if not (work / version / "metadata.json").exists():
+            raise FileNotFoundError(
+                f"bundles/{version}.tar.gz did not contain {version}/metadata.json"
+            )
+        if target.exists():  # a folder left without its metadata by an older interrupted unpack
+            shutil.rmtree(target)
+        (work / version).replace(target)
+        t2 = time.perf_counter()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     return target, {"download": round(t1 - t0, 3), "unpack": round(t2 - t1, 3)}

@@ -76,17 +76,22 @@ def chart_backtest(results: pd.DataFrame, path: Path) -> None:
             fontsize=9,
             color=TEXT,
         )
+    from matplotlib.ticker import MultipleLocator, PercentFormatter
+
     _style(ax)
     ax.set_ylim(bottom=0)
-    ax.set_ylabel("Median absolute % error", color=TEXT, fontsize=9)
+    ax.yaxis.set_major_locator(MultipleLocator(5))
+    ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
+    ax.set_ylabel("Median absolute error", color=TEXT, fontsize=9)
+    origins = pd.to_datetime(main["origin"]).sort_values().unique()
     fig.suptitle(
-        "Backtest error by origin (six months scored after each origin)",
+        f"Median absolute error on the six months after each of {len(origins)} origins, "
+        f"{origins[0]:%Y-%m} to {origins[-1]:%Y-%m}",
         x=0.01,
         ha="left",
         fontsize=10,
         color=TEXT,
     )
-    ax.legend(frameon=False, fontsize=9, loc="lower left", bbox_to_anchor=(0, 1.0), ncols=3)
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
@@ -121,8 +126,21 @@ def chart_hpi(monthly: pd.DataFrame, path: Path) -> None:
         _style(ax)
         ax.set_title(name, loc="left", fontsize=9, color=TEXT)
     axes[0].set_ylabel("12-month change, %", color=TEXT, fontsize=9)
-    axes[0].legend(frameon=False, fontsize=8, loc="upper right")
-    fig.tight_layout()
+    fig.suptitle(
+        "12-month price change: this project's index against the official UK HPI",
+        x=0.01,
+        ha="left",
+        fontsize=10,
+        color=TEXT,
+    )
+    fig.legend(
+        *axes[0].get_legend_handles_labels(),
+        frameon=False,
+        fontsize=9,
+        loc="upper right",
+        ncols=2,
+    )
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(path)
     plt.close(fig)
 

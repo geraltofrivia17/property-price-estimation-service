@@ -135,7 +135,7 @@ class Index:
     def value(self, region_key, months) -> np.ndarray:
         months = np.minimum(np.asarray(months), self.last_month)
         idx = pd.MultiIndex.from_arrays([np.asarray(region_key, dtype=object), months])
-        v = self._lookup.reindex(idx).to_numpy()
+        v = self._lookup.reindex(idx).to_numpy(dtype=float, copy=True)
         missing = np.isnan(v)
         if missing.any():
             v[missing] = self._national.reindex(months[missing]).to_numpy()

@@ -34,6 +34,7 @@ from property_price.config import Settings
 from property_price.download import sha256_of
 
 BUNDLE_FORMAT = 1
+FIRST_INDEX_MONTH = pd.Timestamp(hpi.START)  # the price index starts here
 POSTCODE = re.compile(r"^([A-Z]{1,2}[0-9][A-Z0-9]?) ?([0-9][A-Z]{2})$")
 TYPE_FORM = {"Flat": "F", "Maisonette": "F"}
 
@@ -240,8 +241,6 @@ class Predictor:
         n = self.point.current_iteration()
         if workers <= 1 or n < 2 * workers:
             return self.point.predict(x, pred_contrib=True)
-        if self._pool is None:
-            self._pool = ThreadPoolExecutor(workers, thread_name_prefix="contrib")
         edges = np.linspace(0, n, workers + 1).astype(int)
 
         def part(start: int, stop: int) -> np.ndarray:
@@ -253,8 +252,19 @@ class Predictor:
                 num_threads=1,
             )
 
-        parts = self._pool.map(part, edges[:-1], edges[1:])
-        return np.sum(list(parts), axis=0)
+        if self._pool is None:
+            # On a newly loaded booster, parallel calls with different tree ranges can use each
+            # other's range: measured, the first parallel call after loading was wrong every time
+            # and later calls never were. Running each chunk once in turn first avoids it.
+            for start, stop in zip(edges[:-1], edges[1:], strict=True):
+                part(start, stop)
+            self._pool = ThreadPoolExecutor(workers, thread_name_prefix="contrib")
+        total = np.sum(list(self._pool.map(part, edges[:-1], edges[1:])), axis=0)
+        # Contributions add up to the raw prediction; if the split result does not, explain the
+        # whole model in one call instead.
+        if not np.allclose(total.sum(axis=1), self.point.predict(x), rtol=0, atol=1e-6):
+            total = self.point.predict(x, pred_contrib=True)
+        return total
 
     def _timed(self, part: str, since: float) -> float:
         now = time.perf_counter()
@@ -362,8 +372,14 @@ class Predictor:
             ]
         )
         prev_price, prev_date = q.get("previous_price"), q.get("previous_sale_date")
-        if prev_price and prev_date:
+        if (prev_price is None) != (prev_date is None):
+            raise Declined("give both the previous sale price and its date, or neither")
+        if prev_price is not None:
             when = pd.Timestamp(prev_date)
+            if when < FIRST_INDEX_MONTH:
+                raise Declined(
+                    "the previous sale must be in 1995 or later, when the price index starts"
+                )
             if when >= pd.Timestamp(self.origin):
                 raise Declined("the previous sale must be before the model's data ends")
             region = hpi.region_key(row["country"], row["region"])

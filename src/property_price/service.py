@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from datetime import date
@@ -20,7 +21,9 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from property_price import bundle_store
@@ -39,7 +42,7 @@ log = logging.getLogger("property_price.service")
 
 
 class EstimateRequest(BaseModel):
-    postcode: str = Field(examples=["S10 2TN"])
+    postcode: str = Field(max_length=20, examples=["S10 2TN"])
     property_type: Literal["D", "S", "T", "F"] = Field(
         description="D detached, S semi-detached, T terraced, F flat or maisonette"
     )
@@ -76,6 +79,10 @@ class EstimateResponse(BaseModel):
     )
     baseline: int | None = None
     sector_sales: int | None = None
+    postcode_terminated: bool | None = Field(
+        default=None,
+        description="True if ONS lists the postcode as no longer in use (estimate for its area)",
+    )
     price_level_month: str | None = None
     model_version: str | None = None
     reason: str | None = None
@@ -148,8 +155,20 @@ def create_app(bundle: Path | None = None) -> FastAPI:
     app = FastAPI(title="Property Price Estimation Service", version="2.0.0")
     state: dict = {"predictor": None, "error": None}
     metrics = Metrics()
+    loading = threading.Lock()  # requests run in a thread pool; load the bundle once
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # The submitted values are not echoed back: they can be very long, and a NaN in the body
+        # cannot be written as JSON.
+        errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
     def predictor() -> Predictor:
+        with loading:
+            return _load()
+
+    def _load() -> Predictor:
         if state["predictor"] is None:
             path, seconds = (bundle, {}) if bundle else resolve_bundle()
             p = Predictor(path)
@@ -200,7 +219,7 @@ def create_app(bundle: Path | None = None) -> FastAPI:
     def estimate(req: EstimateRequest, request: Request):
         model = predictor()  # the first request in an instance loads the bundle (logged apart)
         t0 = time.perf_counter()
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        request_id = (request.headers.get("x-request-id") or uuid.uuid4().hex[:12])[:64]
         pc = normalise_postcode(req.postcode)
         outward = pc.split(" ")[0] if pc else None
         steps = None
@@ -215,6 +234,7 @@ def create_app(bundle: Path | None = None) -> FastAPI:
                 explanation=out["explanation"],
                 baseline=_round(out["baseline"]),
                 sector_sales=out["sector_sales"],
+                postcode_terminated=out["postcode_terminated"],
                 price_level_month=out["price_level_month"],
                 model_version=out["model_version"],
             )
