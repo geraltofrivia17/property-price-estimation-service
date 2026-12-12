@@ -107,3 +107,4 @@ def test_scheduled_warm_up_loads_the_model_without_counting_an_estimate(client):
     text = c.get("/metrics").text
     assert f'model_info{{version="{r.json()["model_version"]}"}}' in text
     assert "estimate_latency_seconds_count 0" in text
+    assert c.post("/events", json={"source": "warm-up"}).status_code == 200  # already warm

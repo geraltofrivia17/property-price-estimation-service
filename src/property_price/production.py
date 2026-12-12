@@ -210,6 +210,7 @@ class Predictor:
         # Seconds taken by each part of the load, logged by the service (cold starts on Lambda).
         self.load_seconds: dict[str, float] = {}
         self._pool: ThreadPoolExecutor | None = None
+        self._primed = False
         t = time.perf_counter()
         for name in ("point", "q_low", "q_high"):
             setattr(self, name, lgb.Booster(model_file=str(self.bundle / f"{name}.txt")))
@@ -265,6 +266,19 @@ class Predictor:
         if not np.allclose(total.sum(axis=1), self.point.predict(x), rtol=0, atol=1e-6):
             total = self.point.predict(x, pred_contrib=True)
         return total
+
+    def prime(self) -> float:
+        """Run one explanation for a known postcode so the first visitor does not pay for it. The
+        first `contributions` call explains each chunk of trees in turn before using threads
+        (see above); measured on Lambda, that made the first estimate's explanation about
+        7.4 s against 2.7 s afterwards. Returns the seconds taken (0 when already primed)."""
+        if self._primed:
+            return 0.0
+        t = time.perf_counter()
+        (postcode,) = self.con.execute("SELECT min(postcode) FROM postcodes").fetchone()
+        self.contributions(self.frame({"postcode": postcode, "property_type": "T"})[self.features])
+        self._primed = True
+        return round(time.perf_counter() - t, 3)
 
     def _timed(self, part: str, since: float) -> float:
         now = time.perf_counter()

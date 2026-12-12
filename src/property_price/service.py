@@ -201,7 +201,12 @@ def create_app(bundle: Path | None = None) -> FastAPI:
         EventBridge schedule) to this path; loading the bundle here keeps a visitor's first
         estimate from waiting for it."""
         p = predictor()
-        log.info(json.dumps({"event": "warm_up", "model_version": p.meta["version"]}))
+        primed = p.prime()
+        log.info(
+            json.dumps(
+                {"event": "warm_up", "model_version": p.meta["version"], "prime_seconds": primed}
+            )
+        )
         return {"status": "warm", "model_version": p.meta["version"]}
 
     @app.get("/model-info")

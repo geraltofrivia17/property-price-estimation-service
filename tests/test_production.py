@@ -209,3 +209,16 @@ def test_contributions_split_over_trees_equal_the_whole_model(bundle, monkeypatc
         np.testing.assert_allclose(split, whole, rtol=0, atol=1e-9)
     # The contributions add up to the point prediction (log price).
     np.testing.assert_allclose(split.sum(axis=1), p.point.predict(x), rtol=0, atol=1e-9)
+
+
+def test_prime_runs_one_explanation_once_and_results_stay_exact(bundle, monkeypatch):
+    settings, base, path = bundle
+    monkeypatch.setenv("PROPERTY_PRICE_EXPLAIN_THREADS", "3")
+    p = production.Predictor(path)
+    assert p.prime() >= 0 and p._pool is not None
+    assert p.prime() == 0.0
+    sales = pd.read_parquet(base)
+    x = p.frame({"postcode": sales["postcode"].iloc[0], "property_type": "T"})[p.features]
+    np.testing.assert_allclose(
+        p.contributions(x), p.point.predict(x, pred_contrib=True), rtol=0, atol=1e-9
+    )
