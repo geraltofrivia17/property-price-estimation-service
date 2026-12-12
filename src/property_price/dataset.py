@@ -8,11 +8,17 @@ For an origin date T:
   sale month; scored rows are converted back with the index of the last month before T
   (no forecast of market change after T);
 - a property's previous sale is used only if it happened before T.
+
+`visible` (optional) narrows what was known at T further, for the publication-delay replay: it
+takes a frame of sales and the origin and returns which of them had been published by T.
+Hidden sales are removed from the fitting rows, the repeat-sale pairs behind the index and the
+previous-sale history. Scored rows are never filtered.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -22,10 +28,10 @@ import pandas as pd
 
 from property_price import hpi, levels
 
-COLUMNS = """transaction_id, price, sale_date, property_type, old_new, duration, postcode, outward,
-    sector, district, county, hash(property_id) AS pid, match_status, epc_floor_area, epc_rooms,
-    epc_age_band, epc_built_form, epc_property_type, epc_energy_rating, epc_floor_level,
-    epc_age_days,
+COLUMNS = """transaction_id, hash(transaction_id) AS tid, price, sale_date, property_type,
+    old_new, duration, postcode, outward, sector, district, county, hash(property_id) AS pid,
+    match_status, epc_floor_area, epc_rooms, epc_age_band, epc_built_form, epc_property_type,
+    epc_energy_rating, epc_floor_level, epc_age_days,
     easting, northing, lsoa, msoa, local_authority, region, country, rural_urban, area_class,
     imd_percentile"""
 
@@ -116,8 +122,8 @@ def load_history(base_path: str) -> pd.DataFrame:
     """Every sale, with only the columns needed for repeat sales and the index."""
     con = duckdb.connect()
     df = con.execute(
-        """SELECT hash(property_id) AS pid, sale_date, price, old_new, region,
-        country FROM read_parquet(?)""",
+        """SELECT hash(property_id) AS pid, hash(transaction_id) AS tid, sale_date, price,
+        old_new, region, country FROM read_parquet(?)""",
         [base_path],
     ).df()
     con.close()
@@ -210,17 +216,25 @@ def build(
     origin: date,
     window_years: int,
     horizon_months: int,
-    pairs: pd.DataFrame,
+    pairs: pd.DataFrame | None,
     history: pd.DataFrame,
+    visible: Callable[[pd.DataFrame, date], np.ndarray] | None = None,
 ) -> Frame:
     start = date(origin.year - window_years, origin.month, 1)
     end_year = origin.year + (origin.month - 1 + horizon_months) // 12
     end_month = (origin.month - 1 + horizon_months) % 12 + 1
     end = date(end_year, end_month, 1)
-    index = hpi.Index(hpi.fit_index(pairs, cutoff=origin))
     history = history[history["sale_date"] < pd.Timestamp(origin)]
+    if visible is not None:
+        history = history[visible(history, origin)]
+        pairs = hpi.repeat_pairs(history)
+    if pairs is None:
+        raise ValueError("pairs are required unless a visibility rule is given")
+    index = hpi.Index(hpi.fit_index(pairs, cutoff=origin))
     rows = _add_static(load(base_path, start, end))
     fit = rows[rows["sale_date"] < pd.Timestamp(origin)].copy()
+    if visible is not None:
+        fit = fit[visible(fit, origin)].copy()
     score = rows[rows["sale_date"] >= pd.Timestamp(origin)].copy()
     fit["real_y"] = np.log(fit["price"]) - index.value(fit["region_key"], fit["m"])
     fit["ppsqm"] = fit["real_y"] - fit["log_floor_area"]

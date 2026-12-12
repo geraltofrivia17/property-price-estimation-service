@@ -28,6 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
             "package",
             "report",
             "serve",
+            "releases",
+            "replay",
+            "replay-summary",
         ],
     )
     parser.add_argument("--force", action="store_true", help="download again even if present")
@@ -43,6 +46,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--origin", default=None, help="train: first month not used (YYYY-MM-01)")
     parser.add_argument("--trials", type=int, default=40, help="tuning trials")
     parser.add_argument("--timeout-minutes", type=int, default=150, help="tuning time limit")
+    parser.add_argument(
+        "--old", default=None, help="releases: earlier release folder (default: second newest)"
+    )
+    parser.add_argument(
+        "--new", default=None, help="releases: later release folder (default: newest)"
+    )
+    parser.add_argument(
+        "--origins", default=None, help="replay: origins, comma separated (default: headline)"
+    )
+    parser.add_argument(
+        "--scenarios", default=None, help="replay: scenarios, comma separated (default: all)"
+    )
+    parser.add_argument(
+        "--resume", action="store_true", help="replay: skip origins and scenarios already scored"
+    )
     return parser
 
 
@@ -167,6 +185,39 @@ def main(argv: list[str] | None = None) -> None:
         from property_price import report
 
         print(f"{report.render(settings)} written from outputs/")
+    if args.command == "releases":
+        from pathlib import Path
+
+        from property_price import releases
+
+        folders = sorted(p for p in (settings.raw_dir / "releases").iterdir() if p.is_dir())
+        old = Path(args.old) if args.old else folders[-2]
+        new = Path(args.new) if args.new else folders[-1]
+        out = releases.run(old, new, settings.outputs)
+        print(out["summary"].to_string(index=False))
+        print(out["fields"].to_string(index=False))
+        print(out["profile"].pivot(index="age", columns="group", values="published").round(3))
+    if args.command == "replay":
+        from datetime import date
+        from pathlib import Path
+
+        from property_price import backtest, replay
+
+        if args.origins:
+            chosen = [date.fromisoformat(o.strip()) for o in args.origins.split(",")]
+        else:
+            chosen = backtest.origins(settings, "headline")
+        scenarios = args.scenarios.split(",") if args.scenarios else list(replay.SCENARIOS)
+        replay.run(
+            settings, chosen, scenarios, Path(args.base) if args.base else None, resume=args.resume
+        )
+        print(replay.summarise(settings).round(2).to_string(index=False))
+    if args.command == "replay-summary":
+        from property_price import replay
+
+        table = replay.summarise(settings)
+        show = table[table["material"] | (table["group"] == "England and Wales")]
+        print(show.round(2).to_string(index=False))
     if args.command == "serve":
         import uvicorn
 
