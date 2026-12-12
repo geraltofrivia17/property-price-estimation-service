@@ -96,3 +96,14 @@ def test_champion_marker_and_environment(tmp_path, monkeypatch):
     assert champion_bundle(tmp_path) == tmp_path / "models" / "2026-10-x"
     monkeypatch.setenv("PROPERTY_PRICE_BUNDLE", "/somewhere")
     assert champion_bundle(tmp_path) == Path("/somewhere")
+
+
+def test_scheduled_warm_up_loads_the_model_without_counting_an_estimate(client):
+    c, _ = client
+    assert 'model_info{version="not loaded"}' in c.get("/metrics").text
+    # The Lambda web adapter posts the schedule's event body to /events.
+    r = c.post("/events", json={"source": "warm-up"})
+    assert r.status_code == 200 and r.json()["status"] == "warm"
+    text = c.get("/metrics").text
+    assert f'model_info{{version="{r.json()["model_version"]}"}}' in text
+    assert "estimate_latency_seconds_count 0" in text

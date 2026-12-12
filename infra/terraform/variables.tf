@@ -66,3 +66,9 @@ variable "reserved_concurrency" {
   type        = number
   default     = -1
 }
+
+variable "warm_up_minutes" {
+  description = "Minutes between scheduled warm-up calls that keep one instance loaded; 0 turns the warm-up off"
+  type        = number
+  default     = 5
+}

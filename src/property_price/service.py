@@ -195,6 +195,15 @@ def create_app(bundle: Path | None = None) -> FastAPI:
         p = predictor()
         return {"status": "ready", "model_version": p.meta["version"]}
 
+    @app.post("/events")
+    def warm_up():
+        """Scheduled warm-up. On Lambda, the web adapter passes non-HTTP events (here the
+        EventBridge schedule) to this path; loading the bundle here keeps a visitor's first
+        estimate from waiting for it."""
+        p = predictor()
+        log.info(json.dumps({"event": "warm_up", "model_version": p.meta["version"]}))
+        return {"status": "warm", "model_version": p.meta["version"]}
+
     @app.get("/model-info")
     def model_info():
         m = predictor().meta

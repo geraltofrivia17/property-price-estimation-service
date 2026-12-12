@@ -55,6 +55,7 @@ resource "aws_lambda_function" "service" {
     variables = {
       AWS_LWA_PORT                 = "8000"
       AWS_LWA_READINESS_CHECK_PATH = "/health"
+      AWS_LWA_PASS_THROUGH_PATH    = "/events" # non-HTTP events, such as the warm-up schedule
       HOME                         = "/tmp"
       PROPERTY_PRICE_BUNDLE_BUCKET = aws_s3_bucket.artifacts.bucket
       PROPERTY_PRICE_BUNDLE_DIR    = "/tmp/bundles"
