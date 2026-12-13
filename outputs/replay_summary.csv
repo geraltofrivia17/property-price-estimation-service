@@ -1,0 +1,85 @@
+scenario,group,origins,n,median_abs_pct_error,coverage_pct,error_change,coverage_change,material
+as_published,England and Wales,16,6763460,7.716,79.028,0.0,0.0,False
+as_published,type: detached,16,1788087,7.532,79.407,0.0,0.0,False
+as_published,type: semi-detached,16,1968655,7.218,79.085,0.0,0.0,False
+as_published,type: terraced,16,1824543,7.67,79.057,0.0,0.0,False
+as_published,type: flat,16,1182175,9.132,78.313,0.0,0.0,False
+as_published,new build,16,769224,5.757,78.502,0.0,0.0,False
+as_published,existing home,16,5994236,8.001,79.095,0.0,0.0,False
+as_published,EPC matched,16,6455279,7.505,79.082,0.0,0.0,False
+as_published,EPC not matched,16,308181,16.024,77.897,0.0,0.0,False
+as_published,previous sale known,16,4198028,7.238,79.027,0.0,0.0,False
+as_published,South Yorkshire,16,149057,8.5,78.44,0.0,0.0,False
+as_published,region: E12000001,16,311588,8.722,79.653,0.0,0.0,False
+as_published,region: E12000002,16,862629,8.822,78.151,0.0,0.0,False
+as_published,region: E12000003,16,641028,8.239,79.072,0.0,0.0,False
+as_published,region: E12000004,16,598942,7.234,79.195,0.0,0.0,False
+as_published,region: E12000005,16,627563,7.665,78.505,0.0,0.0,False
+as_published,region: E12000006,16,772065,6.78,80.081,0.0,0.0,False
+as_published,region: E12000007,16,712051,8.192,78.07,0.0,0.0,False
+as_published,region: E12000008,16,1133419,6.926,79.337,0.0,0.0,False
+as_published,region: E12000009,16,754790,7.544,79.325,0.0,0.0,False
+as_published,region: Wales,16,349324,9.134,79.188,0.0,0.0,False
+first_release,England and Wales,16,6763460,7.868,78.476,0.152,-0.552,False
+first_release,type: detached,16,1788087,7.694,78.997,0.162,-0.41,False
+first_release,type: semi-detached,16,1968655,7.38,78.249,0.162,-0.836,False
+first_release,type: terraced,16,1824543,7.812,78.352,0.142,-0.705,False
+first_release,type: flat,16,1182175,9.29,78.256,0.157,-0.057,False
+first_release,new build,16,769224,6.191,78.153,0.434,-0.349,True
+first_release,existing home,16,5994236,8.105,78.517,0.105,-0.578,False
+first_release,EPC matched,16,6455279,7.659,78.507,0.154,-0.575,False
+first_release,EPC not matched,16,308181,16.16,77.831,0.136,-0.066,False
+first_release,previous sale known,16,4197233,7.332,78.43,0.094,-0.597,False
+first_release,South Yorkshire,16,149057,8.726,77.412,0.226,-1.028,True
+first_release,region: E12000001,16,311588,8.888,79.19,0.167,-0.462,False
+first_release,region: E12000002,16,862629,8.983,77.544,0.161,-0.607,False
+first_release,region: E12000003,16,641028,8.406,78.491,0.167,-0.581,False
+first_release,region: E12000004,16,598942,7.372,78.685,0.137,-0.511,False
+first_release,region: E12000005,16,627563,7.825,77.847,0.16,-0.658,False
+first_release,region: E12000006,16,772065,6.914,79.617,0.133,-0.464,False
+first_release,region: E12000007,16,712051,8.406,77.38,0.214,-0.689,True
+first_release,region: E12000008,16,1133419,7.072,78.777,0.146,-0.559,False
+first_release,region: E12000009,16,754790,7.682,78.882,0.138,-0.443,False
+first_release,region: Wales,16,349324,9.225,78.738,0.091,-0.45,False
+measured,England and Wales,16,6763460,8.011,78.508,0.295,-0.52,True
+measured,type: detached,16,1788087,7.936,79.564,0.405,0.157,True
+measured,type: semi-detached,16,1968655,7.512,78.179,0.294,-0.906,True
+measured,type: terraced,16,1824543,7.888,78.177,0.217,-0.88,True
+measured,type: flat,16,1182175,9.378,77.966,0.245,-0.347,True
+measured,new build,16,769224,7.184,78.159,1.427,-0.343,True
+measured,existing home,16,5994236,8.123,78.552,0.122,-0.543,False
+measured,EPC matched,16,6455279,7.795,78.546,0.291,-0.536,True
+measured,EPC not matched,16,308181,16.593,77.698,0.569,-0.199,True
+measured,previous sale known,16,4190433,7.349,78.45,0.111,-0.577,False
+measured,South Yorkshire,16,149057,8.855,77.61,0.355,-0.831,True
+measured,region: E12000001,16,311588,9.171,79.063,0.449,-0.589,True
+measured,region: E12000002,16,862629,9.207,77.292,0.384,-0.859,True
+measured,region: E12000003,16,641028,8.556,78.553,0.317,-0.519,True
+measured,region: E12000004,16,598942,7.567,78.821,0.333,-0.374,True
+measured,region: E12000005,16,627563,8.007,77.825,0.342,-0.68,True
+measured,region: E12000006,16,772065,7.027,79.931,0.246,-0.15,True
+measured,region: E12000007,16,712051,8.401,77.207,0.209,-0.863,True
+measured,region: E12000008,16,1133419,7.191,78.922,0.265,-0.415,True
+measured,region: E12000009,16,754790,7.805,78.946,0.261,-0.379,True
+measured,region: Wales,16,349324,9.391,78.833,0.257,-0.355,True
+measured_slow,England and Wales,16,6763460,8.076,78.482,0.36,-0.545,True
+measured_slow,type: detached,16,1788087,8.077,79.449,0.545,0.041,True
+measured_slow,type: semi-detached,16,1968655,7.578,78.133,0.36,-0.952,True
+measured_slow,type: terraced,16,1824543,7.922,78.148,0.252,-0.909,True
+measured_slow,type: flat,16,1182175,9.355,78.119,0.222,-0.194,True
+measured_slow,new build,16,769224,7.537,78.161,1.78,-0.341,True
+measured_slow,existing home,16,5994236,8.149,78.524,0.149,-0.572,False
+measured_slow,EPC matched,16,6455279,7.859,78.523,0.354,-0.558,True
+measured_slow,EPC not matched,16,308181,16.795,77.625,0.771,-0.272,True
+measured_slow,previous sale known,16,4169828,7.383,78.397,0.145,-0.63,False
+measured_slow,South Yorkshire,16,149057,8.931,77.627,0.431,-0.814,True
+measured_slow,region: E12000001,16,311588,9.283,79.07,0.561,-0.583,True
+measured_slow,region: E12000002,16,862629,9.324,77.191,0.502,-0.96,True
+measured_slow,region: E12000003,16,641028,8.643,78.562,0.404,-0.511,True
+measured_slow,region: E12000004,16,598942,7.668,78.699,0.434,-0.496,True
+measured_slow,region: E12000005,16,627563,8.084,77.786,0.42,-0.719,True
+measured_slow,region: E12000006,16,772065,7.09,79.876,0.31,-0.205,True
+measured_slow,region: E12000007,16,712051,8.315,77.354,0.123,-0.716,False
+measured_slow,region: E12000008,16,1133419,7.245,78.868,0.319,-0.469,True
+measured_slow,region: E12000009,16,754790,7.863,78.972,0.318,-0.353,True
+measured_slow,region: Wales,16,349324,9.505,78.795,0.371,-0.393,True

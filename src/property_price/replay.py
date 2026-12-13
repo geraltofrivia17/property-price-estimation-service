@@ -196,9 +196,13 @@ def run(
     return pd.DataFrame(results)
 
 
-def summarise(settings: Settings, material_points: float = 0.2) -> pd.DataFrame:
+def summarise(
+    settings: Settings, material_points: float = 0.2, scenarios: list[str] | None = None
+) -> pd.DataFrame:
     """Pool the saved per-sale predictions by scenario over the origins every scenario has, and
-    compare each scenario with as_published on the same sales.
+    compare each scenario with as_published on the same sales. `scenarios` limits the pool
+    (as_published is always included); otherwise every scenario with saved predictions counts,
+    so one run at a single origin would shrink the pool to that origin.
 
     Writes outputs/replay_summary.csv: for each scenario and group, LightGBM median absolute %
     error and 80% range coverage, the change from as_published, and whether either change is
@@ -211,6 +215,8 @@ def summarise(settings: Settings, material_points: float = 0.2) -> pd.DataFrame:
     for path in sorted(pred_dir.glob("*.parquet")):
         origin, scenario = path.stem.split("_", 1)
         parts.setdefault(scenario, {})[origin] = path
+    if scenarios is not None:
+        parts = {k: v for k, v in parts.items() if k in {*scenarios, "as_published"}}
     if "as_published" not in parts:
         raise FileNotFoundError("as_published predictions are needed to compare against")
     common = set.intersection(*(set(v) for v in parts.values()))

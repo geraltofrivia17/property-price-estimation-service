@@ -215,7 +215,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "replay-summary":
         from property_price import replay
 
-        table = replay.summarise(settings)
+        chosen = args.scenarios.split(",") if args.scenarios else None
+        table = replay.summarise(settings, scenarios=chosen)
         show = table[table["material"] | (table["group"] == "England and Wales")]
         print(show.round(2).to_string(index=False))
     if args.command == "serve":

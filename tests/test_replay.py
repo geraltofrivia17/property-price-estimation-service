@@ -122,6 +122,8 @@ def test_as_published_reproduces_the_backtest(project):
     assert ew.loc["as_published", "error_change"] == 0
     assert ew.loc["as_published", "n"] == ew.loc["first_release", "n"]
     assert (settings.outputs / "replay_summary.csv").exists()
+    only = replay.summarise(settings, scenarios=["first_release"])
+    assert set(only["scenario"]) == {"as_published", "first_release"}
     # Running a scenario again replaces its rows instead of adding duplicates.
     replay.run(settings, [ORIGIN], ["first_release"], base, n_jobs=1)
     again = pd.read_csv(settings.outputs / "replay_results.csv")
