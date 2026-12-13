@@ -321,9 +321,10 @@ def replay_text(out: Path) -> str:
     seen, slow = row("measured"), row("measured_slow")
     new_base, new_seen = row("as_published", "new build"), row("measured", "new build")
     return (
-        f"rerun at each of the {int(base['origins'])} origins with only the sales HM Land Registry "
-        f"had published by then, using the publication delays measured between two dated "
-        f"releases. Error rose from {_pct(base['median_abs_pct_error'], 2)} (all sales as "
+        f"rerun at each of the {int(base['origins'])} origins on a simulation of the data "
+        f"available on that date: which sales HM Land Registry would have published by then, "
+        f"using publication delays estimated from two dated releases (archived past releases "
+        f"were not used). Error rose from {_pct(base['median_abs_pct_error'], 2)} (all sales as "
         f"published today, same sales) to {_pct(seen['median_abs_pct_error'], 2)}, and to "
         f"{_pct(slow['median_abs_pct_error'], 2)} with the delays doubled; range coverage "
         f"fell from {_pct(base['coverage_pct'])} to {_pct(seen['coverage_pct'])}. "
@@ -348,6 +349,8 @@ def deploy_status(settings: Settings) -> str:
     text = f"deployed on {d['date']} to {d['platform']}: {d['url']} (bundle `{d['bundle']}`)."
     if "measured" in d:
         text += f" Measured on {d['date']}: {d['measured']}"
+    if "warm_up" in d:
+        text += f" {d['warm_up']}"
     return text
 
 

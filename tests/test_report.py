@@ -128,3 +128,16 @@ def test_deploy_status_reads_the_deployment_record(tmp_path):
         "deployed on 2026-11-28 to AWS Lambda: https://example.invalid/ (bundle `b-test`). "
         "Measured on 2026-11-28: about 3 s per estimate."
     )
+
+
+def test_deploy_status_adds_the_warm_up_note(tmp_path):
+    settings = SimpleNamespace(outputs=tmp_path)
+    record = {
+        "date": "2026-11-28",
+        "platform": "AWS Lambda",
+        "url": "u",
+        "bundle": "b",
+        "warm_up": "Warm.",
+    }
+    (tmp_path / "deployment.json").write_text(json.dumps(record))
+    assert report.deploy_status(settings).endswith("(bundle `b`). Warm.")
