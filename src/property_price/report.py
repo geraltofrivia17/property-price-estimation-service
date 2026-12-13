@@ -303,7 +303,36 @@ def values(settings: Settings) -> dict[str, str]:
     else:
         v["monitoring"] = "No monitoring run yet."
     v["deploy_status"] = deploy_status(settings)
+    v["replay"] = replay_text(out)
     return v
+
+
+def replay_text(out: Path) -> str:
+    """The publication-delay replay, from outputs/replay_summary.csv (see docs/decisions.md)."""
+    path = out / "replay_summary.csv"
+    if not path.exists():
+        return "not run."
+    table = pd.read_csv(path).set_index(["scenario", "group"])
+
+    def row(scenario: str, group: str = "England and Wales") -> pd.Series:
+        return table.loc[(scenario, group)]
+
+    base, first = row("as_published"), row("first_release")
+    seen, slow = row("measured"), row("measured_slow")
+    new_base, new_seen = row("as_published", "new build"), row("measured", "new build")
+    return (
+        f"rerun at each of the {int(base['origins'])} origins with only the sales HM Land Registry "
+        f"had published by then, using the publication delays measured between two dated "
+        f"releases. Error rose from {_pct(base['median_abs_pct_error'], 2)} (all sales as "
+        f"published today, same sales) to {_pct(seen['median_abs_pct_error'], 2)}, and to "
+        f"{_pct(slow['median_abs_pct_error'], 2)} with the delays doubled; range coverage "
+        f"fell from {_pct(base['coverage_pct'])} to {_pct(seen['coverage_pct'])}. "
+        f"Hiding only the month before each origin, which no release had covered yet, gave "
+        f"{_pct(first['median_abs_pct_error'], 2)}. New builds changed most "
+        f"({_pct(new_base['median_abs_pct_error'])} to "
+        f"{_pct(new_seen['median_abs_pct_error'])}), because they take 9 to 12 months to "
+        f"appear. Full tables: [outputs/replay_summary.csv](outputs/replay_summary.csv)."
+    )
 
 
 def deploy_status(settings: Settings) -> str:

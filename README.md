@@ -22,6 +22,7 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 - **80% price range:** 79.0% of sales fell inside it (9.9% below, 11.1% above; 77.4% to 80.2% by origin); median width 32.0% of the estimate. Raw LightGBM quantile models covered 76.2%; conformal calibration over time (CQR) closes the gap.
 - **Groups (LightGBM):** South Yorkshire 8.5% (149,057 sales); flats 9.1%; new builds 5.8%; sales with a previous sale of the same property 7.2%; sales with no matched energy certificate 16.0% (308,181 sales). Full tables: [outputs/backtest_headline_pooled.csv](outputs/backtest_headline_pooled.csv), by origin and region in [outputs/backtest_headline_results.csv](outputs/backtest_headline_results.csv).
 - **Model settings** were chosen with Optuna (16 trials) on a tuning origin before the headline period, never on the results above: median absolute error on the tuning origins 8.34% with the starting settings, 8.20% tuned (927 leaves, 3995 trees).
+- **Publication delay:** the backtest above uses today's data. As a check it was rerun at each of the 16 origins with only the sales HM Land Registry had published by then, using the publication delays measured between two dated releases. Error rose from 7.72% (all sales as published today, same sales) to 8.01%, and to 8.08% with the delays doubled; range coverage fell from 79.0% to 78.5%. Hiding only the month before each origin, which no release had covered yet, gave 7.87%. New builds changed most (5.8% to 7.2%), because they take 9 to 12 months to appear. Full tables: [outputs/replay_summary.csv](outputs/replay_summary.csv).
 - **Final check:** Scored once after everything above was fixed: sales from January to June 2026 (282,630 sales), median absolute error 7.5%, 85.5% within 20%, range coverage 79.1%.
 - **Model registry:** Bundle `2026-10-20261128T110418Z` is registered version 1 and the current **champion**.
 - **Monitoring:** A bundle trained on sales before 2026-04 scored 244,489 later sales over 6 months: median absolute error 7.3%, range coverage 79.2%, status **alert**. Every flag is the share of new builds among registered sales (0.2% in 2026-04, 0.0% in 2026-09, against 5.3% in the bundle's last 12 months of fitting sales): new builds are registered later than other sales, so the newest months under-count them. Error and coverage stayed on target, so it reflects data timing, not model decay.
@@ -108,7 +109,7 @@ The EPC bulk file needs a free GOV.UK One Login account; the ONS Postcode Direct
 - Not a valuation: condition, renovation, plot size and views are not in the data, and certificates can be years old.
 - Estimates are at the price level of the latest complete month; the newest months are still being registered by HM Land Registry, so the latest index values carry more uncertainty.
 - Category B sales (repossessions, buy-to-let and company sales) are excluded; estimates describe standard open-market sales.
-- Evaluation uses today's published data, which includes later corrections.
+- The headline evaluation uses today's published data. The publication-delay replay above measures the effect of sales registered late; later corrections to published records (1,147 of 1,537,197 records in the 2025 and 2026 files changed between the two dated releases) are not replayed.
 
 ## Licence and attribution
 

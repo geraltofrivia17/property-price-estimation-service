@@ -22,6 +22,7 @@ Rolling-origin backtest: at each origin the models are fitted on the five years 
 - **80% price range:** $cover of sales fell inside it ($cover_below below, $cover_above above; $cover_min to $cover_max by origin); median width $width of the estimate. Raw LightGBM quantile models covered $cover_raw; conformal calibration over time (CQR) closes the gap.
 - **Groups (LightGBM):** South Yorkshire $sy_mdape ($sy_n sales); flats $flat_mdape; new builds $new_mdape; sales with a previous sale of the same property $prev_mdape; sales with no matched energy certificate $unmatched_mdape ($unmatched_n sales). Full tables: [outputs/backtest_headline_pooled.csv](outputs/backtest_headline_pooled.csv), by origin and region in [outputs/backtest_headline_results.csv](outputs/backtest_headline_results.csv).
 - **Model settings** were chosen with Optuna ($trials trials) on a tuning origin before the headline period, never on the results above: median absolute error on the tuning origins $tune_default with the starting settings, $tune_tuned tuned ($leaves leaves, $trees trees).
+- **Publication delay:** the backtest above uses today's data. As a check it was $replay
 - **Final check:** $final
 - **Model registry:** $promotion
 - **Monitoring:** $monitoring
@@ -108,7 +109,7 @@ The EPC bulk file needs a free GOV.UK One Login account; the ONS Postcode Direct
 - Not a valuation: condition, renovation, plot size and views are not in the data, and certificates can be years old.
 - Estimates are at the price level of the latest complete month; the newest months are still being registered by HM Land Registry, so the latest index values carry more uncertainty.
 - Category B sales (repossessions, buy-to-let and company sales) are excluded; estimates describe standard open-market sales.
-- Evaluation uses today's published data, which includes later corrections.
+- The headline evaluation uses today's published data. The publication-delay replay above measures the effect of sales registered late; later corrections to published records (1,147 of 1,537,197 records in the 2025 and 2026 files changed between the two dated releases) are not replayed.
 
 ## Licence and attribution
 
