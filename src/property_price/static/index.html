@@ -26,8 +26,8 @@
 <body>
 <h1>Property Price Estimation Service</h1>
 <p class="sub">England and Wales. Built from HM Land Registry sales, energy certificates and ONS postcode data.
-The service scales to zero, so the first estimate after a quiet period can take up to half a minute while
-the model loads; later ones take a few seconds.</p>
+A scheduled call keeps one instance loaded, so an estimate usually takes about 3 seconds. If several people
+use it at once, a new instance can take up to half a minute to start.</p>
 <form id="f">
   <label for="postcode">Postcode</label>
   <input id="postcode" value="S10 2TN" required autocomplete="postal-code">
@@ -108,5 +108,9 @@ document.getElementById("f").addEventListener("submit", async e => {
   out.append(big, range, table, note);
 });
 </script>
+<small>Contains HM Land Registry data &copy; Crown copyright and database right 2021. This data is licensed under the
+Open Government Licence v3.0. Contains OS data &copy; Crown copyright and database right 2026; Royal Mail data &copy; Royal Mail
+copyright and database right 2026; source: Office for National Statistics. Energy certificate data used under the Open Government Licence v3.0.
+<a href="https://github.com/geraltofrivia17/property-price-estimation-service">Source code and method</a></small>
 </body>
 </html>

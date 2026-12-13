@@ -82,10 +82,10 @@ def chart_backtest(results: pd.DataFrame, path: Path) -> None:
     ax.set_ylim(bottom=0)
     ax.yaxis.set_major_locator(MultipleLocator(5))
     ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
-    ax.set_ylabel("Median absolute error", color=TEXT, fontsize=9)
+    ax.set_ylabel("Median absolute % error", color=TEXT, fontsize=9)
     origins = pd.to_datetime(main["origin"]).sort_values().unique()
     fig.suptitle(
-        f"Median absolute error on the six months after each of {len(origins)} origins, "
+        f"Median absolute % error on the six months after each of {len(origins)} origins, "
         f"{origins[0]:%Y-%m} to {origins[-1]:%Y-%m}",
         x=0.01,
         ha="left",
@@ -349,6 +349,8 @@ def deploy_status(settings: Settings) -> str:
     text = f"deployed on {d['date']} to {d['platform']}: {d['url']} (bundle `{d['bundle']}`)."
     if "measured" in d:
         text += f" Measured on {d['date']}: {d['measured']}"
+    if "last_deploy" in d:
+        text += f" Last deployed {d['last_deploy']}."
     if "warm_up" in d:
         text += f" {d['warm_up']}"
     return text

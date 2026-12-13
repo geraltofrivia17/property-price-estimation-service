@@ -6,5 +6,6 @@
   "measured": "estimates took 1.7 to 3.3 s on a warm instance (most of it the explanation); a new instance took 8 to 29 s to start and load the model, of which fetching and loading the bundle from S3 took 5.4 to 11.4 s.",
   "deploy_run": 11,
   "commit": "4d628b1",
+  "last_deploy": "on 2026-12-12 (deploy run 14, commit f7e6e87), with the same model bundle",
   "warm_up": "Since 12 December 2026 a scheduled call every 5 minutes keeps one instance loaded. Single first-estimate requests (one observation each, not averages): 13.27 s on 12 December before the warm-up, 3.03 s on 12 December after it, and 3.25 s on a check on 13 December. Simultaneous visitors can still start new instances: in the same tests, two of four estimates sent at once took 16 to 31 s."
 }
